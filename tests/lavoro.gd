@@ -27,15 +27,13 @@ func _giro() -> void:
 		for mn in lista:
 			mn.t = 1.0
 			mn.position = mn.arrivo
-	t.dist = 3.6
-	t.incl = 0.3
-	t.bersaglio = t.mondo(375, 445) + Vector3(0, 0.45, 0)
+	t.dist = 7.5
+	t.incl = 0.4
+	t.bersaglio = t.mondo(400, 330) + Vector3(0, 0.4, 0)
 	t._metti_camera()
-	for nome in ["taglia", "martella", "lancia", "raccogli", "esulta", "cammina"]:
-		for mn in t.minis[1]:
-			if mn.dove == "caccia":
-				mn.lavora(nome, "caccia") if nome != "cammina" else mn.anima("cammina")
-				mn.guarda = 0.6
-		for k in 3:
-			await scatta("%s_%d" % [nome, k], 12)
+	await scatta("mammut_0", 12)
+	t.lavora(1, "caccia")
+	await scatta("mammut_1", 14)
+	t.caccia_riuscita()
+	await scatta("mammut_2", 14)
 	quit()

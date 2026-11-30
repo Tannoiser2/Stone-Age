@@ -695,6 +695,8 @@ func _anima(eventi: Array) -> void:
 				avviso("%s tira per %s: %d" % [nome, Dati.NOME_RIS[str(e["ris"])], somma], 2.2, e["d"])
 				await attendi(1.2)
 			"raccolto":
+				if str(e["ris"]) == "cibo" and int(e["n"]) > 0:
+					tavolo.caccia_riuscita()
 				avviso("%s: +%d %s" % [nome, int(e["n"]), Dati.NOME_RIS[str(e["ris"])]], 1.5)
 				_pannelli()
 				await attendi(0.7)

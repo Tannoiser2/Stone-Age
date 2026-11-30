@@ -50,6 +50,8 @@ var _segnalini: Node3D
 var _mazzo: MeshInstance3D
 var _tex := {}
 var _ultima_dim := Vector2.ZERO
+var mammut: Array = []
+var preda: Mammut = null
 
 func _ready() -> void:
 	var f := FileAccess.open("res://assets/rilievo.bin", FileAccess.READ)
@@ -64,6 +66,7 @@ func _ready() -> void:
 	add_child(rilievi)
 	_alberi()
 	_capanne()
+	_mammut()
 	partita = Node3D.new()
 	add_child(partita)
 	_camera()
@@ -280,6 +283,49 @@ func _capanne() -> void:
 		m.position = mondo(b[1], b[2], b[3].y * 0.5 + 0.02)
 		m.rotation_degrees.y = b[4]
 		rilievi.add_child(m)
+
+## I mammut che pascolano nel terreno di caccia (modello fatto con Meshy).
+func _mammut() -> void:
+	# se c'è il modello di Meshy si usa quello, altrimenti il mammut è costruito qui a pezzi (con le zampe che camminano)
+	var scena: PackedScene = load("res://assets/modelli/mammut.glb") if ResourceLoader.exists("res://assets/modelli/mammut.glb") else null
+	for k in 3:
+		var mm := Mammut.new()
+		mm.tavolo = self
+		rilievi.add_child(mm)
+		mm.costruisci(scena, 0.62 + k * 0.08)
+		mm.px = [230.0, 430.0, 520.0][k]
+		mm.py = [230.0, 190.0, 600.0][k]
+		mm.nuova_meta()
+		mm.position = mondo(mm.px, mm.py)
+		mammut.append(mm)
+
+## I cacciatori puntano il mammut più vicino, che si spaventa.
+func caccia(g: int) -> void:
+	var centro := Vector3.ZERO
+	var n := 0
+	for mn in minis[g]:
+		if mn.dove == "caccia":
+			centro += mn.position
+			n += 1
+	if n == 0 or mammut.is_empty():
+		return
+	centro /= n
+	preda = null
+	for mm in mammut:
+		if not mm.a_terra and (preda == null or mm.position.distance_to(centro) < preda.position.distance_to(centro)):
+			preda = mm
+	if preda == null:
+		return
+	preda.spaventato = 2.5
+	for mn in minis[g]:
+		if mn.dove == "caccia":
+			mn.guarda = atan2(preda.position.x - mn.position.x, preda.position.z - mn.position.z)
+
+## La caccia ha dato cibo: il mammut puntato cade.
+func caccia_riuscita() -> void:
+	if preda != null:
+		preda.abbatti()
+		preda = null
 
 func blocco_risorsa(r: String, sc := 1.0) -> MeshInstance3D:
 	var col := {"cibo": Color(0.16, 0.34, 0.10), "l": Color(0.25, 0.13, 0.06), "a": Color(0.60, 0.22, 0.09), "p": Color(0.50, 0.52, 0.56), "o": Color(0.80, 0.58, 0.06)}
@@ -687,6 +733,8 @@ func lavora(g: int, l: String) -> float:
 	for mn in minis[g]:
 		if mn.dove == l:
 			dur = maxf(dur, mn.lavora(nome, l))
+	if l == "caccia":
+		caccia(g)
 	return dur
 
 func esulta(g: int) -> void:
@@ -982,3 +1030,151 @@ class Mini extends Node3D:
 ## Verso cosa guardano le miniature mentre lavorano.
 const CENTRO_LAVORO := {"caccia": [300, 200], "foresta": [840, 300], "argilla": [1300, 300], "cava": [2040, 280], "fiume": [1900, 780],
 	"attrezzi": [1250, 760], "campo": [640, 980], "capanna": [905, 1030]}
+
+
+## Un mammut: pascola piano nel terreno di caccia, si spaventa quando arrivano i cacciatori, cade se la caccia riesce.
+class Mammut extends Node3D:
+	var tavolo: Tavolo
+	var corpo: Node3D
+	var px := 300.0
+	var py := 300.0
+	var mx := 300.0
+	var my := 300.0
+	var pausa := 0.0
+	var fase := 0.0
+	var spaventato := 0.0
+	var a_terra := false
+	var terra_t := 0.0
+	var dir := 0.0
+
+	var zampe: Array = []
+
+	func _sfera(r: Vector3, pos: Vector3, m: Material, padre: Node3D) -> MeshInstance3D:
+		var sm := SphereMesh.new()
+		sm.radius = 0.5
+		sm.height = 1.0
+		sm.radial_segments = 14
+		sm.rings = 8
+		var mi := tavolo.pezzo(sm, m, pos, padre)
+		mi.scale = r
+		return mi
+
+	func _a_pezzi(g: float) -> void:
+		corpo = Node3D.new()
+		corpo.scale = Vector3(g, g, g)
+		add_child(corpo)
+		var pelo := tavolo.mat(Color(0.30, 0.17, 0.09), 1.0)
+		var pelo2 := tavolo.mat(Color(0.22, 0.12, 0.06), 1.0)
+		var avorio := tavolo.mat(Color(0.82, 0.78, 0.66), 0.6)
+		_sfera(Vector3(0.78, 0.74, 1.15), Vector3(0, 0.82, -0.05), pelo, corpo)
+		_sfera(Vector3(0.66, 0.6, 0.6), Vector3(0, 1.12, 0.3), pelo, corpo)          # gobba
+		_sfera(Vector3(0.6, 0.52, 0.5), Vector3(0, 0.66, -0.2), pelo2, corpo)        # pancia pelosa
+		_sfera(Vector3(0.52, 0.6, 0.52), Vector3(0, 1.12, 0.72), pelo, corpo)        # testa
+		_sfera(Vector3(0.36, 0.3, 0.3), Vector3(0, 1.42, 0.7), pelo2, corpo)         # ciuffo
+		for lato in [-1.0, 1.0]:
+			_sfera(Vector3(0.08, 0.26, 0.2), Vector3(lato * 0.27, 1.1, 0.62), pelo2, corpo)   # orecchie
+			# zanne: due tratti che curvano in avanti e in su
+			for tratto in [[Vector3(lato * 0.17, 0.72, 0.98), Vector3(0.5, 0, lato * -0.12), 0.34], [Vector3(lato * 0.2, 0.62, 1.22), Vector3(1.45, 0, lato * -0.2), 0.3]]:
+				var c := CylinderMesh.new()
+				c.top_radius = 0.022 if tratto[2] < 0.32 else 0.04
+				c.bottom_radius = 0.04 if tratto[2] < 0.32 else 0.05
+				c.height = tratto[2]
+				c.radial_segments = 6
+				var z := tavolo.pezzo(c, avorio, tratto[0], corpo)
+				z.rotation = tratto[1]
+				if tratto[2] < 0.32:
+					z.rotation.x = 2.2
+		# proboscide a tratti
+		var pt := [[Vector3(0, 0.92, 0.98), 0.3, 0.11], [Vector3(0, 0.68, 1.06), 0.1, 0.09], [Vector3(0, 0.46, 1.08), -0.2, 0.07], [Vector3(0, 0.28, 1.02), -0.7, 0.055]]
+		for q in pt:
+			var c := CylinderMesh.new()
+			c.top_radius = q[2]
+			c.bottom_radius = q[2] * 0.85
+			c.height = 0.3
+			c.radial_segments = 7
+			var tr := tavolo.pezzo(c, pelo2, q[0], corpo)
+			tr.rotation.x = q[1]
+		for zp in [Vector3(-0.24, 0.5, 0.42), Vector3(0.24, 0.5, 0.42), Vector3(-0.24, 0.5, -0.42), Vector3(0.24, 0.5, -0.42)]:
+			var perno := Node3D.new()
+			perno.position = zp
+			corpo.add_child(perno)
+			var c := CylinderMesh.new()
+			c.top_radius = 0.15
+			c.bottom_radius = 0.13
+			c.height = 0.52
+			c.radial_segments = 8
+			tavolo.pezzo(c, pelo2, Vector3(0, -0.25, 0), perno)
+			zampe.append(perno)
+
+	func costruisci(scena: PackedScene, grandezza: float) -> void:
+		if scena == null:
+			_a_pezzi(grandezza * 0.95)
+			fase = randf() * 6.0
+			return
+		corpo = scena.instantiate()
+		add_child(corpo)
+		# porta il modello a circa 1,3 unità di altezza, con le zampe a terra
+		var aabb := AABB()
+		var primo := true
+		for mi in corpo.find_children("*", "MeshInstance3D", true, false):
+			var a: AABB = mi.global_transform * mi.get_aabb() if mi.is_inside_tree() else mi.get_aabb()
+			aabb = a if primo else aabb.merge(a)
+			primo = false
+			var orig: Material = mi.mesh.surface_get_material(0)
+			if orig is StandardMaterial3D:
+				orig.roughness = 1.0
+				orig.metallic_specular = 0.0
+		var sc := 1.3 * grandezza / maxf(0.01, aabb.size.y)
+		corpo.scale = Vector3(sc, sc, sc)
+		corpo.position.y = -aabb.position.y * sc
+		fase = randf() * 6.0
+
+	func nuova_meta() -> void:
+		# resta nel prato: niente foresta né cornice dei punti
+		my = 150.0 + randf() * 500.0
+		mx = 160.0 + randf() * (340.0 if my < 340.0 else 420.0)
+		pausa = 1.5 + randf() * 4.0
+
+	func abbatti() -> void:
+		a_terra = true
+		terra_t = 0.0
+
+	func _process(d: float) -> void:
+		fase += d
+		if a_terra:
+			terra_t += d
+			rotation.z = minf(1.0, terra_t * 2.0) * PI * 0.5
+			if terra_t > 5.0:
+				# un altro mammut arriva dal bordo del prato
+				a_terra = false
+				rotation.z = 0.0
+				px = 130.0
+				py = 150.0 + randf() * 400.0
+				nuova_meta()
+			position = tavolo.mondo(px, py, 0.25 * minf(1.0, terra_t * 2.0))
+			return
+		var vel := 22.0
+		if spaventato > 0.0:
+			spaventato -= d
+			vel = 95.0
+			rotation.x = sin(fase * 22.0) * 0.08
+		else:
+			rotation.x = 0.0
+		if pausa > 0.0 and spaventato <= 0.0:
+			pausa -= d
+		else:
+			var v := Vector2(mx - px, my - py)
+			if v.length() < 8.0:
+				nuova_meta()
+			else:
+				v = v.normalized()
+				px += v.x * vel * d
+				py += v.y * vel * d
+				dir = atan2(v.x, v.y)
+				position.y += 0.0
+		rotation.y = lerp_angle(rotation.y, dir, minf(1.0, d * 3.0))
+		var cammina: bool = pausa <= 0.0 or spaventato > 0.0
+		for k in zampe.size():
+			zampe[k].rotation.x = sin(fase * (9.0 if spaventato > 0.0 else 4.0) + (0.0 if k in [0, 3] else PI)) * 0.45 if cammina else 0.0
+		rotation.z = sin(fase * 3.0) * 0.03 if pausa <= 0.0 else 0.0
+		position = tavolo.mondo(px, py, 0.02 + absf(sin(fase * 5.0)) * (0.03 if pausa <= 0.0 else 0.0))
