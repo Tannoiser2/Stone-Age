@@ -317,6 +317,12 @@ func caccia(g: int) -> void:
 	if preda == null:
 		return
 	preda.spaventato = 2.5
+	# scappa dalla parte opposta ai cacciatori, restando nel prato
+	var via := Vector2(preda.position.x - centro.x, preda.position.z - centro.z)
+	via = via.normalized() if via.length() > 0.01 else Vector2(-1, 0)
+	preda.mx = clampf(preda.px + via.x * 170.0, 160.0, 560.0)
+	preda.my = clampf(preda.py + via.y * 170.0, 150.0, 650.0)
+	preda.pausa = 0.0
 	for mn in minis[g]:
 		if mn.dove == "caccia":
 			mn.guarda = atan2(preda.position.x - mn.position.x, preda.position.z - mn.position.z)
@@ -1113,21 +1119,31 @@ class Mammut extends Node3D:
 			return
 		corpo = scena.instantiate()
 		add_child(corpo)
-		# porta il modello a circa 1,3 unità di altezza, con le zampe a terra
-		var aabb := AABB()
-		var primo := true
+		ap = corpo.find_child("AnimationPlayer", true, false)
+		for nome in ["Walk", "Run", "Idle2", "DeathLoop"]:
+			if ap and ap.has_animation(nome):
+				ap.get_animation(nome).loop_mode = Animation.LOOP_LINEAR
 		for mi in corpo.find_children("*", "MeshInstance3D", true, false):
-			var a: AABB = mi.global_transform * mi.get_aabb() if mi.is_inside_tree() else mi.get_aabb()
-			aabb = a if primo else aabb.merge(a)
-			primo = false
 			var orig: Material = mi.mesh.surface_get_material(0)
 			if orig is StandardMaterial3D:
 				orig.roughness = 1.0
 				orig.metallic_specular = 0.0
-		var sc := 1.3 * grandezza / maxf(0.01, aabb.size.y)
+		# il modello è alto circa 3 metri: qui diventa poco più alto di una miniatura e mezza
+		var sc := 1.25 * grandezza / ALT_MODELLO
 		corpo.scale = Vector3(sc, sc, sc)
-		corpo.position.y = -aabb.position.y * sc
+		corpo.rotation.y = GIRO_MODELLO
 		fase = randf() * 6.0
+		anima("Idle2")
+
+	const ALT_MODELLO := 3.06
+	const GIRO_MODELLO := 0.0
+	var ap: AnimationPlayer
+	var anim_ora := ""
+
+	func anima(nome: String, vel := 1.0) -> void:
+		if ap and ap.has_animation(nome) and anim_ora != nome:
+			anim_ora = nome
+			ap.play(nome, 0.3, vel)
 
 	func nuova_meta() -> void:
 		# resta nel prato: niente foresta né cornice dei punti
@@ -1143,21 +1159,26 @@ class Mammut extends Node3D:
 		fase += d
 		if a_terra:
 			terra_t += d
-			rotation.z = minf(1.0, terra_t * 2.0) * PI * 0.5
-			if terra_t > 5.0:
+			if ap:
+				anima("Die2")
+			else:
+				rotation.z = minf(1.0, terra_t * 2.0) * PI * 0.5
+			if terra_t > 6.0:
 				# un altro mammut arriva dal bordo del prato
 				a_terra = false
 				rotation.z = 0.0
 				px = 130.0
 				py = 150.0 + randf() * 400.0
 				nuova_meta()
-			position = tavolo.mondo(px, py, 0.25 * minf(1.0, terra_t * 2.0))
+				anim_ora = ""
+			position = tavolo.mondo(px, py, 0.0 if ap else 0.25 * minf(1.0, terra_t * 2.0))
 			return
 		var vel := 22.0
 		if spaventato > 0.0:
 			spaventato -= d
 			vel = 95.0
-			rotation.x = sin(fase * 22.0) * 0.08
+			if ap == null:
+				rotation.x = sin(fase * 22.0) * 0.08
 		else:
 			rotation.x = 0.0
 		if pausa > 0.0 and spaventato <= 0.0:
@@ -1176,5 +1197,9 @@ class Mammut extends Node3D:
 		var cammina: bool = pausa <= 0.0 or spaventato > 0.0
 		for k in zampe.size():
 			zampe[k].rotation.x = sin(fase * (9.0 if spaventato > 0.0 else 4.0) + (0.0 if k in [0, 3] else PI)) * 0.45 if cammina else 0.0
+		if ap:
+			anima("Run" if spaventato > 0.0 else ("Walk" if cammina else "Idle2"), 1.0)
+			position = tavolo.mondo(px, py, 0.02)
+			return
 		rotation.z = sin(fase * 3.0) * 0.03 if pausa <= 0.0 else 0.0
 		position = tavolo.mondo(px, py, 0.02 + absf(sin(fase * 5.0)) * (0.03 if pausa <= 0.0 else 0.0))

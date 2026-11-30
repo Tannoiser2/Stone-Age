@@ -11,6 +11,7 @@ da 1 a 4 giocatori. Si gioca qui: https://tannoiser2.github.io/Stone-Age/
   il villaggio di ogni giocatore (la sua plancia) attaccato al bordo del tabellone, con mucchi di risorse, attrezzi e capanne costruite.
 - **Miniature animate**: un cavernicolo modellato, riggato e animato con Meshy. Cammina fino al luogo scelto e lavora: lancia per la
   caccia, colpi d'ascia nella foresta, raccolta per argilla, oro e campo, martello per pietra e attrezzi.
+- **Mammut nel terreno di caccia**: pascolano, scappano quando arrivano i cacciatori e uno cade se la caccia dà cibo.
 - **Vista 2D**: lo stesso tavolo piatto e visto dall'alto, con le pedine a disco.
 - **Solitario** contro l'Automa di Ricardo Norton (griglia 10x10 e 20 carte), tre difficoltà.
 - **IA** per le tribù senza giocatore e partite a turni sullo stesso schermo.
@@ -44,3 +45,6 @@ tools/costruisci_web.sh godot
 Il workflow `Pubblica` parte a mano (Actions → Pubblica → Run workflow) oppure con un commit che contiene `[pubblica]` nel messaggio.
 
 Grafica del gioco originale di Michael Menzel, usata per uso personale.
+
+Il mammut è il modello «MAMMOTH» di seth the yutyrannus (https://sketchfab.com/3d-models/mammoth-5e0a1d6bb8a74c0f906bafa34cffa0c5),
+licenza CC-BY-4.0, usato con le sue animazioni (cammina, corre, cade).
