@@ -65,10 +65,6 @@ func _giro() -> void:
 	main.tavolo.incl = 0.5
 	main.tavolo._metti_camera()
 	await scatta("7_vicino", 10)
-	main.tavolo.bersaglio = Vector3(-4, 0, 9.5)
-	main.tavolo.dist = 10.0
-	main.tavolo._metti_camera()
-	await scatta("8_villaggio", 10)
 	main.tavolo.imposta_2d(true)
 	main._ridisegna()
 	await scatta("9_due_d", 10)

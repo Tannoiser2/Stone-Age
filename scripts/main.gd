@@ -2,7 +2,7 @@ extends Control
 ## Stone Age - schermata principale: menu, tavolo 3D/2D, pannelli dei giocatori, scelte, stanza online con i telefoni.
 
 const CHIAVE := "stoneage_partita"
-const LARG_SX := 348.0
+const LARG_LATO := 388.0
 const ALT_SU := 62.0
 const ALT_GIU := 176.0
 const FASI := {"piazza": "1. Piazzare i lavoratori", "azioni": "2. Usare i lavoratori", "cibo": "3. Sfamare la tribù", "fine": "Fine"}
@@ -16,7 +16,11 @@ var tavolo: Tavolo
 var strato_gioco: Control
 var strato_menu: Control
 var strato_dialogo: Control
-var box_giocatori: VBoxContainer
+var box_sx: VBoxContainer
+var box_dx: VBoxContainer
+var tiro_titolo: Label
+var tiro_dadi: UI.Dadi
+var tiro_esito: Label
 var box_su: HBoxContainer
 var box_azioni: HBoxContainer
 var box_diario: VBoxContainer
@@ -95,20 +99,25 @@ func _costruisci_gioco() -> void:
 	strato_gioco.add_child(su)
 	box_su = UI.riga(10)
 	su.add_child(box_su)
-	# colonna dei giocatori
-	var sx := UI.pannello(Color(0.16, 0.105, 0.06, 0.9), UI.BORDO, 8)
-	sx.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
-	sx.offset_top = ALT_SU + 6
-	sx.offset_bottom = -6
-	sx.offset_right = LARG_SX
-	sx.offset_left = 6
-	strato_gioco.add_child(sx)
-	box_giocatori = UI.colonna(8)
-	sx.add_child(box_giocatori)
+	# le plance dei giocatori ai lati del tabellone: due a sinistra, due a destra
+	box_sx = UI.colonna(8)
+	box_dx = UI.colonna(8)
+	for lato in [[box_sx, Control.PRESET_LEFT_WIDE], [box_dx, Control.PRESET_RIGHT_WIDE]]:
+		var b: VBoxContainer = lato[0]
+		b.set_anchors_and_offsets_preset(lato[1])
+		b.offset_top = ALT_SU + 8
+		b.offset_bottom = -ALT_GIU - 8
+		if lato[1] == Control.PRESET_LEFT_WIDE:
+			b.offset_left = 6
+			b.offset_right = LARG_LATO
+		else:
+			b.offset_right = -6
+			b.offset_left = -LARG_LATO
+		strato_gioco.add_child(b)
 	# barra in basso: messaggio, scelte, diario
 	var giu := UI.pannello(UI.PANNELLO, UI.BORDO, 10)
 	giu.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	giu.offset_left = LARG_SX + 8
+	giu.offset_left = 6
 	giu.offset_right = -6
 	giu.offset_bottom = -6
 	giu.offset_top = -ALT_GIU
@@ -126,6 +135,26 @@ func _costruisci_gioco() -> void:
 	box_azioni = UI.riga(8)
 	box_azioni.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	c.add_child(box_azioni)
+	# al centro della barra: l'ultimo lancio di dadi
+	var pt := UI.pannello(Color(0.13, 0.085, 0.05), UI.BORDO, 8)
+	pt.custom_minimum_size = Vector2(430, 140)
+	pt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.add_child(pt)
+	var ct := UI.colonna(4)
+	pt.add_child(ct)
+	tiro_titolo = UI.testo("Dadi", 20, UI.GRIGIO)
+	tiro_titolo.custom_minimum_size.x = 410
+	tiro_titolo.clip_text = true
+	ct.add_child(tiro_titolo)
+	tiro_dadi = UI.Dadi.new()
+	tiro_dadi.imposta([], 50)
+	tiro_dadi.custom_minimum_size = Vector2(410, 50)
+	ct.add_child(tiro_dadi)
+	tiro_esito = UI.testo("", 24, UI.OCRA)
+	tiro_esito.add_theme_font_override("font", UI.font_grassetto)
+	tiro_esito.custom_minimum_size.x = 410
+	tiro_esito.clip_text = true
+	ct.add_child(tiro_esito)
 	box_diario = UI.colonna(1)
 	box_diario.custom_minimum_size = Vector2(470, 100)
 	r.add_child(box_diario)
@@ -147,10 +176,9 @@ func _costruisci_gioco() -> void:
 	ra.add_child(dadi_vista)
 	# scheda della carta o della tessera
 	scheda = UI.pannello(UI.PANNELLO, UI.OCRA, 14)
-	scheda.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	scheda.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	scheda.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	scheda.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	scheda.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	scheda.offset_right = -12
 	scheda.offset_bottom = -ALT_GIU - 12
 	scheda.visible = false
 	strato_gioco.add_child(scheda)
@@ -162,6 +190,12 @@ func avviso(t: String, sec := 1.6, dadi: Array = []) -> void:
 	pan_avviso.visible = true
 	pan_avviso.reset_size()
 	avviso_fino = Time.get_ticks_msec() / 1000.0 + sec / (3.0 if veloce else 1.0) + 0.3
+
+func _mostra_tiro(titolo: String, dadi: Array, esito: String, gi: int) -> void:
+	tiro_titolo.text = titolo
+	tiro_titolo.add_theme_color_override("font_color", Dati.COLORI[int(m.S["G"][gi]["col"])].lightened(0.45))
+	tiro_dadi.imposta(dadi, 50 if dadi.size() <= 7 else 38)
+	tiro_esito.text = esito
 
 func attendi(sec: float) -> void:
 	if sec > 0.01:
@@ -382,7 +416,7 @@ func _torna_al_gioco() -> void:
 	strato_menu.visible = false
 	strato_gioco.visible = true
 	tavolo.fermo_camera = false
-	tavolo.margini = Vector4(LARG_SX, ALT_SU, 0, ALT_GIU)
+	tavolo.margini = Vector4(_lato(), ALT_SU, _lato(), ALT_GIU)
 	tavolo.vista_iniziale()
 	_ridisegna()
 
@@ -577,7 +611,7 @@ func _entra_in_gioco() -> void:
 	UI.svuota(strato_dialogo)
 	strato_gioco.visible = true
 	tavolo.fermo_camera = false
-	tavolo.margini = Vector4(LARG_SX, ALT_SU, 0, ALT_GIU)
+	tavolo.margini = Vector4(_lato(), ALT_SU, _lato(), ALT_GIU)
 	tavolo.velocita = 2.5 if veloce else 1.0
 	tavolo.imposta_2d(bool(scelte["due_d"]))
 	tavolo.prepara(m.S)
@@ -692,12 +726,13 @@ func _anima(eventi: Array) -> void:
 				var somma := 0
 				for x in e["d"]:
 					somma += int(x)
-				avviso("%s tira per %s: %d" % [nome, Dati.NOME_RIS[str(e["ris"])], somma], 2.2, e["d"])
-				await attendi(1.2)
+				_mostra_tiro("%s tira per %s" % [nome, Dati.NOME_RIS[str(e["ris"])]], e["d"], "Totale %d" % somma, gi)
+				await attendi(1.3)
 			"raccolto":
 				if str(e["ris"]) == "cibo" and int(e["n"]) > 0:
 					tavolo.caccia_riuscita()
 				avviso("%s: +%d %s" % [nome, int(e["n"]), Dati.NOME_RIS[str(e["ris"])]], 1.5)
+				tiro_esito.text = "Totale %d%s: %d %s" % [int(e["somma"]), (" con %d di attrezzi" % int(e["extra"])) if int(e["extra"]) > 0 else "", int(e["n"]), Dati.NOME_RIS[str(e["ris"])]]
 				_pannelli()
 				await attendi(0.7)
 			"torna":
@@ -726,10 +761,11 @@ func _anima(eventi: Array) -> void:
 				avviso("%s: campo migliorato" % nome, 1.2)
 				await attendi(0.5)
 			"dadi_carta":
-				avviso("%s tira i dadi della carta" % nome, 1.8, e["d"])
-				await attendi(1.1)
+				_mostra_tiro("%s tira i dadi della carta" % nome, e["d"], "Un dado a testa", gi)
+				await attendi(1.2)
 			"dado":
-				avviso("%s prende il dado %d: %s" % [nome, int(e["v"]), PREMI_DADO[int(e["v"]) - 1]], 1.5, [int(e["v"])])
+				avviso("%s prende il dado %d: %s" % [nome, int(e["v"]), PREMI_DADO[int(e["v"]) - 1]], 1.5)
+				tiro_esito.text = "%s: dado %d, %s" % [nome, int(e["v"]), PREMI_DADO[int(e["v"]) - 1]]
 				await attendi(0.9)
 			"cibo":
 				var come: String = str(e["come"])
@@ -783,54 +819,125 @@ func _barra_su() -> void:
 	box_su.add_child(UI.bottone("Regole", func(): _regole(0), 110, 20, UI.CREMA))
 	box_su.add_child(UI.bottone("Menu", _chiedi_menu, 100, 20, UI.CREMA))
 
+## Larghezza delle plance ai lati: più strette sugli schermi quasi quadrati (iPad), così il tabellone resta grande.
+func _lato() -> float:
+	var vp := get_viewport_rect().size
+	return clampf((vp.x - 1100.0) / 2.0, 290.0, LARG_LATO)
+
 func _pannelli() -> void:
 	if m == null:
 		return
-	UI.svuota(box_giocatori)
+	UI.svuota(box_sx)
+	UI.svuota(box_dx)
+	box_sx.offset_right = _lato()
+	box_dx.offset_left = -_lato()
 	var att = m.S["attesa"]
 	var di_turno := int(att.get("g", -1)) if att != null and att["tipo"] != "fine" else -1
-	for i in int(m.S["n"]):
+	var n := int(m.S["n"])
+	for i in n:
 		var g: Dictionary = m.S["G"][i]
 		var col: Color = Dati.COLORI[int(g["col"])]
 		var p := PanelContainer.new()
-		p.add_theme_stylebox_override("panel", UI.riquadro(Color(0.26, 0.18, 0.11) if i == di_turno else Color(0.2, 0.135, 0.08), col if i == di_turno else col.darkened(0.45), 5 if i == di_turno else 3, 12, 8))
+		p.add_theme_stylebox_override("panel", UI.riquadro(Color(0.26, 0.18, 0.11) if i == di_turno else Color(0.2, 0.135, 0.08), col if i == di_turno else col.darkened(0.4), 6 if i == di_turno else 3, 12, 6))
+		p.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		var idx: int = i
 		p.gui_input.connect(func(e: InputEvent):
 			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 				_villaggio(idx))
-		var v := UI.colonna(3)
+		var v := UI.colonna(4)
 		p.add_child(v)
 		var r1 := UI.riga(6)
-		var ic := UI.Icona.new()
-		ic.tipo = "lav"
-		ic.colore = col
-		ic.custom_minimum_size = Vector2(30, 30)
-		r1.add_child(ic)
-		var nome := UI.testo(str(g["nome"]) + (" (capo)" if int(m.S["primo"]) == i else ""), 25, col.lightened(0.5), true)
+		var nome := UI.testo(str(g["nome"]) + (" (capo)" if int(m.S["primo"]) == i else ""), 27, col.lightened(0.5), true)
 		nome.custom_minimum_size.x = 150
 		nome.clip_text = true
 		nome.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		r1.add_child(nome)
-		r1.add_child(UI.gettone("pv", str(int(g["pv"])), 28, 28, UI.OCRA))
+		r1.add_child(UI.gettone("campo", "+%d" % int(g["campo"]), 23, 26))
+		r1.add_child(UI.gettone("pv", str(int(g["pv"])), 30, 30, UI.OCRA))
 		v.add_child(r1)
-		var r2 := UI.riga(12)
-		r2.add_child(UI.gettone("lav", "%d/%d" % [int(g["liberi"]) if m.S["fase"] == "piazza" else int(g["lav"]), int(g["lav"])], 21, 24))
-		r2.add_child(UI.gettone("cibo", str(int(g["cibo"])), 21, 24))
-		r2.add_child(UI.gettone("campo", "+%d" % int(g["campo"]), 21, 24))
-		var att_t := " ".join(g["attrezzi"].map(func(x): return str(int(x)))) if not g["attrezzi"].is_empty() else "0"
-		if not g["unici"].is_empty():
-			att_t += " (%s)" % " ".join(g["unici"].map(func(x): return str(int(x))))
-		r2.add_child(UI.gettone("attrezzo", att_t, 21, 24))
-		v.add_child(r2)
-		var r3 := UI.riga(10)
-		for rr in Dati.RIS:
-			r3.add_child(UI.gettone(rr, str(int(g[rr])), 21, 24))
-		r3.add_child(UI.gettone("carta", str(g["carte"].size()), 21, 24))
-		r3.add_child(UI.gettone("capanna", str(g["edifici"].size()), 21, 24))
-		v.add_child(r3)
-		box_giocatori.add_child(p)
-	var nota := UI.paragrafo("Tocca una tribù per vedere carte, capanne e punti previsti.", LARG_SX - 40, 17, UI.GRIGIO)
-	box_giocatori.add_child(nota)
+		var pl := Plancia.new()
+		pl.g = g
+		pl.colore = col
+		pl.in_piazzamento = m.S["fase"] == "piazza"
+		pl.custom_minimum_size = Vector2(_lato() - 30, (_lato() - 30) * 950.0 / 1400.0)
+		v.add_child(pl)
+		# sotto la plancia: le carte Civiltà prese, in piccolo
+		var carte: Array = g["carte"].duplicate()
+		carte.sort_custom(func(a, b): return _ordine_carta(int(a)) < _ordine_carta(int(b)))
+		var per_riga := 9
+		var lc := (_lato() - 30 - (per_riga - 1) * 3) / per_riga
+		var gr := GridContainer.new()
+		gr.columns = per_riga
+		gr.add_theme_constant_override("h_separation", 3)
+		gr.add_theme_constant_override("v_separation", 3)
+		gr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for k in mini(carte.size(), per_riga * 2):
+			gr.add_child(UI.immagine("res://assets/img/carte/c%d.jpg" % int(carte[k]), Vector2(lc, lc * 1.5)))
+		v.add_child(gr)
+		(box_sx if i < int(ceil(n / 2.0)) else box_dx).add_child(p)
+
+
+## La plancia del giocatore con il disegno originale e sopra le sue cose: lavoratori, cibo, risorse, attrezzi, capanne, carte.
+class Plancia extends Control:
+	var g: Dictionary
+	var colore := Color.WHITE
+	var in_piazzamento := false
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _numero(pos: Vector2, t: String, px: int, col := Color.WHITE) -> void:
+		var f := UI.font_grassetto
+		var w := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+		var o := pos - Vector2(w / 2.0, -px * 0.35)
+		draw_string_outline(f, o, t, HORIZONTAL_ALIGNMENT_LEFT, -1, px, maxi(4, px / 4), Color(0.08, 0.05, 0.02))
+		draw_string(f, o, t, HORIZONTAL_ALIGNMENT_LEFT, -1, px, col)
+
+	func _draw() -> void:
+		var tex := UI.img("res://assets/img/plancia.jpg")
+		# la plancia intera, centrata, con le sue proporzioni
+		var k := minf(size.x / 1200.0, size.y / 815.0)
+		var o := Vector2((size.x - 1200 * k) / 2.0, 0)
+		draw_texture_rect(tex, Rect2(o, Vector2(1200, 815) * k), false)
+		var px := int(clampf(100.0 * k, 20.0, 46.0))
+		# lavoratori attorno al fuoco: pieni quelli liberi, vuoti quelli già al lavoro
+		var lav := int(g["lav"])
+		var liberi := int(g["liberi"]) if in_piazzamento else lav
+		for i in lav:
+			var c := o + Vector2(250 + (i % 5) * 62, 95 + int(i / 5) * 78) * k
+			if i < liberi:
+				draw_circle(c, 29 * k, Color(0.08, 0.05, 0.02))
+				draw_circle(c, 24 * k, colore)
+			else:
+				draw_arc(c, 24 * k, 0, TAU, 20, colore.darkened(0.15), 7 * k, true)
+		# cibo e risorse sopra i loro disegni
+		var dove := {"cibo": 300, "l": 405, "a": 505, "p": 610, "o": 720}
+		for r in dove:
+			var n := int(g[r])
+			_numero(o + Vector2(dove[r], 300) * k, str(n), px, Color(1, 1, 1) if n > 0 else Color(0.75, 0.7, 0.6))
+		# attrezzi nei tre riquadri a sinistra (grigi se già usati in questo round)
+		for i in g["attrezzi"].size():
+			var usato: bool = g["usati"][i] if i < g["usati"].size() else false
+			var c := o + Vector2(112, 95 + i * 160) * k
+			draw_rect(Rect2(c - Vector2(52, 52) * k, Vector2(104, 104) * k), Color(0.35, 0.33, 0.3) if usato else Color(0.86, 0.6, 0.2))
+			draw_rect(Rect2(c - Vector2(52, 52) * k, Vector2(104, 104) * k), Color(0.2, 0.12, 0.05), false, 2.0)
+			_numero(c, str(int(g["attrezzi"][i])), px, Color(0.75, 0.75, 0.75) if usato else Color.WHITE)
+		for i in g["unici"].size():
+			_numero(o + Vector2(215, 420 + i * 60) * k, "+%d" % int(g["unici"][i]), int(px * 0.8), Color(1, 0.9, 0.5))
+		# capanne costruite sugli archi in basso
+		var ed: Array = g["edifici"]
+		for i in mini(ed.size(), 5):
+			var t := UI.img("res://assets/img/edifici/e%d.jpg" % int(Dati.EDIFICI[int(ed[i])][0]))
+			draw_texture_rect(t, Rect2(o + Vector2(58 + i * 232, 545) * k, Vector2(168, 214) * k), false)
+		if ed.size() > 5:
+			_numero(o + Vector2(1140, 760) * k, "+%d" % (ed.size() - 5), px, Color(1, 0.9, 0.5))
+		# carte Civiltà: il dorso con il numero
+		var nc: int = g["carte"].size()
+		if nc > 0:
+			draw_texture_rect(UI.img("res://assets/img/carte/dorso.jpg"), Rect2(o + Vector2(735, 20) * k, Vector2(100, 150) * k), false)
+			_numero(o + Vector2(785, 95) * k, str(nc), px)
+		if int(g["jolly"]) > 0:
+			_numero(o + Vector2(785, 215) * k, "2 a scelta", int(px * 0.6), Color(0.7, 1, 0.6))
 
 func _diario() -> void:
 	UI.svuota(box_diario)
@@ -908,9 +1015,7 @@ func _scelte() -> void:
 		"cibo":
 			_scheda_paga(att, g, "", "Mancano %d cibo. Paga altrettante risorse, oppure perdi %d punti." % [int(att["manca"]), int(m.S["fame"])], "Paga con le risorse", "Perdi %d punti" % int(m.S["fame"]), {"t": "fame"}, false)
 		"dado":
-			var dd := UI.Dadi.new()
-			dd.imposta(att["dadi"], 44)
-			box_azioni.add_child(dd)
+			_mostra_tiro("Dadi della carta: tocca a %s" % g["nome"], att["dadi"], "Scegli un dado", gi)
 			for a in m.azioni():
 				if a["t"] == "dado":
 					var az: Dictionary = a
@@ -940,9 +1045,7 @@ func _scelte_jolly() -> void:
 	box_azioni.add_child(UI.bottone("Annulla", func(): scelta_jolly = false; _scelte(), 120, 21, UI.GRIGIO))
 
 func _scelte_attrezzi(att: Dictionary, g: Dictionary) -> void:
-	var dd := UI.Dadi.new()
-	dd.imposta(att["dadi"], 44)
-	box_azioni.add_child(dd)
+	_mostra_tiro("%s tira per %s" % [g["nome"], Dati.NOME_RIS[str(att["ris"])]], att["dadi"], "Totale %d: aggiungi gli attrezzi?" % int(att["somma"]), int(att["g"]))
 	var extra := 0
 	for u in attrezzi_scelti:
 		extra += int(g["attrezzi"][u]) if int(u) < 10 else int(att["unici"][int(u) - 10])

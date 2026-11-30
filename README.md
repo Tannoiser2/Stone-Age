@@ -8,7 +8,7 @@ da 1 a 4 giocatori. Si gioca qui: https://tannoiser2.github.io/Stone-Age/
 - **Regole complete del gioco base**: 36 carte Civiltà, 28 tessere Capanna, regole per 2 e 3 giocatori, punteggio finale con serie di
   carte verdi e moltiplicatori, spareggio.
 - **Tabellone 3D a diorama**: il disegno originale steso su un rilievo con montagne, colline, cascata e bosco; capanne del villaggio;
-  il villaggio di ogni giocatore (la sua plancia) attaccato al bordo del tabellone, con mucchi di risorse, attrezzi e capanne costruite.
+  ai lati dello schermo le plance originali dei giocatori (due a sinistra, due a destra) con lavoratori, cibo, risorse, attrezzi, capanne e carte.
 - **Miniature animate**: un cavernicolo modellato, riggato e animato con Meshy. Cammina fino al luogo scelto e lavora: lancia per la
   caccia, colpi d'ascia nella foresta, raccolta per argilla, oro e campo, martello per pietra e attrezzi.
 - **Mammut nel terreno di caccia**: pascolano, scappano quando arrivano i cacciatori e uno cade se la caccia dà cibo.

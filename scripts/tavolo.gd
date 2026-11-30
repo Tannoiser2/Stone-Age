@@ -96,10 +96,6 @@ func suolo(x: float, z: float) -> float:
 func mondo(px: float, py: float, su := 0.0) -> Vector3:
 	return Vector3((px - Dati.LARG / 2) * U, quota(px, py) * scala_y + su, (py - Dati.ALT / 2) * U)
 
-func nel_lotto(g: int, u: float, v: float, su := 0.07) -> Vector3:
-	var c: Vector3 = lotti[g]
-	return Vector3(c.x + (u / 1200.0 - 0.5) * PL, su, c.z + (v / 815.0 - 0.5) * PP)
-
 func tex(percorso: String) -> Texture2D:
 	if not _tex.has(percorso):
 		var t: Texture2D = load(percorso)
@@ -396,22 +392,22 @@ func imposta_2d(si: bool) -> void:
 	for lista in minis:
 		for mn in lista:
 			mn.vista_2d(si)
-	if si:
-		bersaglio = Vector3(0, 0, 2.3)
-		dist = 34.5
-	_metti_camera()
+	vista_iniziale()
 	riposiziona()
 
 func vista_iniziale() -> void:
-	bersaglio = Vector3(0, 0, 3.3)
 	imb = 0.0
-	incl = 0.92
-	# su schermi più stretti del 16:9 (iPad) la camera si allontana, così tabellone e villaggi restano interi
+	incl = 0.95
+	# spazio libero fra i pannelli, in pixel di uno schermo alto 1080
 	var vp := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1920, 1080)
-	dist = minf(50.0, 33.0 * maxf(1.0, 1.78 / maxf(0.5, vp.x / maxf(1.0, vp.y))))
+	var larg := maxf(300.0, vp.x * 1080.0 / maxf(200.0, vp.y) - margini.x - margini.z)
+	var alt := maxf(300.0, 1080.0 - margini.y - margini.w)
 	if due_d:
-		bersaglio = Vector3(0, 0, 2.3)
-		dist = 34.5
+		bersaglio = Vector3(0, 0, 0)
+		dist = maxf(16.7 / alt, 26.0 / larg) * 1080.0 / 0.82
+	else:
+		bersaglio = Vector3(0, 0, 0.9)
+		dist = minf(60.0, maxf(35.5 * 1160.0 / larg, 27.0 * 842.0 / alt))
 	_metti_camera()
 
 # ------------------------------------------------------------------ ingresso: mouse e tocco
@@ -485,7 +481,7 @@ func ingresso(e: InputEvent) -> void:
 		_metti_camera()
 
 func _zoom(f: float) -> void:
-	dist = clampf(dist * f, 5.0, 50.0)
+	dist = clampf(dist * f, 5.0, 60.0)
 
 func _gira(dimb: float, dincl: float) -> void:
 	imb += dimb
@@ -596,32 +592,14 @@ func prepara(S: Dictionary) -> void:
 	colori = []
 	for l in Dati.ORDINE_LUOGHI:
 		posti[l] = []
-	var tot := S_n * PL + (S_n - 1) * 0.16
 	for i in S_n:
-		var g: Dictionary = S["G"][i]
-		var col: Color = Dati.COLORI[int(g["col"])]
-		colori.append(col)
-		var c := Vector3(-tot / 2 + PL / 2 + i * (PL + 0.16), 0, Dati.ALT * U / 2 + 0.3 + PP / 2)
-		lotti.append(c)
-		# la plancia come piccolo pezzo di diorama: zoccolo del colore del giocatore e disegno originale sopra
-		var zoccolo := BoxMesh.new()
-		zoccolo.size = Vector3(PL + 0.14, 0.5, PP + 0.14)
-		pezzo(zoccolo, mat(col.darkened(0.25)), c + Vector3(0, -0.2, 0), partita)
-		var sopra := PlaneMesh.new()
-		sopra.size = Vector2(PL, PP)
-		pezzo(sopra, mat_tex("res://assets/img/plancia.jpg"), c + Vector3(0, 0.055, 0), partita)
-		var nome := Label3D.new()
-		nome.text = str(g["nome"])
-		nome.font = UI.font_titoli
-		nome.font_size = 96
-		nome.pixel_size = 0.004
-		nome.modulate = col.lightened(0.55)
-		nome.outline_size = 24
-		nome.outline_modulate = Color(0.1, 0.06, 0.03)
-		nome.rotation_degrees.x = -90
-		nome.position = c + Vector3(0, 0.07, PP / 2 + 0.32)
-		partita.add_child(nome)
+		colori.append(Dati.COLORI[int(S["G"][i]["col"])])
 		minis.append([])
+	# due strisce di terra ai lati del tabellone: lì aspettano i lavoratori liberi di ogni tribù
+	for lato in [-1.0, 1.0]:
+		var striscia := BoxMesh.new()
+		striscia.size = Vector3(1.5, 0.5, Dati.ALT * U + 0.3)
+		pezzo(striscia, mat(Color(0.30, 0.19, 0.10)), Vector3(lato * (Dati.LARG * U / 2 + 0.15 + 0.75), -0.25, 0), partita)
 	_segnalini = Node3D.new()
 	partita.add_child(_segnalini)
 	aggiorna(S, false)
@@ -636,9 +614,17 @@ func _crea_mini(g: int) -> Mini:
 	minis[g].append(mn)
 	return mn
 
+## A sinistra le prime tribù, a destra le altre (come le plance ai lati dello schermo).
+func a_sinistra(g: int) -> bool:
+	return g < int(ceil(S_n / 2.0))
+
 func pos_casa(g: int, i: int) -> Vector3:
-	var c: Array = CASA[i % CASA.size()]
-	return nel_lotto(g, c[0], c[1], 0.06)
+	var sx := a_sinistra(g)
+	var sul_lato := int(ceil(S_n / 2.0)) if sx else S_n - int(ceil(S_n / 2.0))
+	var k := g if sx else g - int(ceil(S_n / 2.0))
+	var zc := -1.0 if sul_lato <= 1 else (-4.4 if k == 0 else 2.2)
+	var x := Dati.LARG * U / 2 + 0.5 + (i % 2) * 0.6
+	return Vector3(-x if sx else x, 0.02, zc + (int(i / 2) - 2) * 0.62)
 
 func pos_posto(l: String, k: int) -> Vector3:
 	var pp: Array = Dati.LUOGHI[l]["p"]
@@ -685,7 +671,7 @@ func sincronizza(S: Dictionary, anim: bool) -> float:
 			var mn: Mini = minis[g][i]
 			var dest := pos_posto(mn.dove, mn.slot) if mn.dove != "" else pos_casa(g, i)
 			if mn.dove == "":
-				dest.y = 0.06
+				dest.y = 0.02
 			if mn.arrivo.distance_to(dest) > 0.05 or mn.position.distance_to(dest) > 0.05 and mn.t >= 1.0:
 				var dd := mn.vai(dest, anim)
 				durata = maxf(durata, dd)
@@ -769,10 +755,10 @@ func aggiorna(S: Dictionary, anim := true) -> float:
 	var nm: int = S["mazzo"].size()
 	if nm > 0:
 		var bx := BoxMesh.new()
-		bx.size = Vector3(1.5, 0.02 * nm + 0.02, 2.25)
-		var pm := Vector3(Dati.LARG * U / 2 + 1.2, bx.size.y / 2 - 0.25, 3.0)
+		bx.size = Vector3(1.2, 0.02 * nm + 0.02, 1.8)
+		var pm := Vector3(Dati.LARG * U / 2 + 1.05, bx.size.y / 2, 6.6)
 		_carte_nodi.append(pezzo(bx, mat(Color(0.75, 0.6, 0.3)), pm, partita))
-		_carte_nodi.append(carta_piana("res://assets/img/carte/dorso.jpg", Vector2(1.5, 2.25), pm + Vector3(0, bx.size.y / 2 + 0.005, 0)))
+		_carte_nodi.append(carta_piana("res://assets/img/carte/dorso.jpg", Vector2(1.2, 1.8), pm + Vector3(0, bx.size.y / 2 + 0.005, 0)))
 	# pile delle capanne
 	for n in _pile_nodi:
 		n.queue_free()
@@ -805,74 +791,8 @@ func aggiorna(S: Dictionary, anim := true) -> float:
 		cubo.size = Vector3(0.17, 0.17, 0.17)
 		var pc := Dati.pos_campo(int(gg["campo"]))
 		pezzo(cubo, mat(col), Vector3((pc.x - Dati.LARG / 2) * U - 0.33 + g * 0.22, 0.09, (pc.y - Dati.ALT / 2) * U), _segnalini)
-		_villaggio(g, gg, int(S["primo"]) == g)
 	# pedina arancione del primo giocatore dentro _villaggio
 	return sincronizza(S, anim)
-
-func _villaggio(g: int, gg: Dictionary, primo: bool) -> void:
-	# mucchi di risorse sopra i disegni della plancia
-	var dove := {"cibo": 300, "l": 405, "a": 505, "p": 610, "o": 720}
-	for r in dove:
-		var n := mini(int(gg[r]), 18)
-		for k in n:
-			var b := blocco_risorsa(r, 1.35)
-			var dim: Vector3 = b.get_meta("dim") * 1.35
-			var colonna := k % 3
-			var piano := int(k / 3)
-			b.position = nel_lotto(g, dove[r] - 28 + colonna * 28, 318 - (piano % 2) * 26, 0.07 + dim.y / 2 + int(piano / 2) * dim.y)
-			b.rotation_degrees.y = (k * 37) % 30 - 15
-			_segnalini.add_child(b)
-	# attrezzi: sassi scheggiati nei tre riquadri a sinistra
-	for k in gg["attrezzi"].size():
-		var v := int(gg["attrezzi"][k])
-		for j in v:
-			var sasso := PrismMesh.new()
-			sasso.size = Vector3(0.16, 0.2, 0.1)
-			var usato: bool = gg["usati"][k] if k < gg["usati"].size() else false
-			var s := pezzo(sasso, mat(Color(0.45, 0.45, 0.48) if usato else Color(0.78, 0.8, 0.84)), nel_lotto(g, 78 + (j % 2) * 62, 62 + k * 160 + int(j / 2) * 58, 0.17), _segnalini)
-			s.rotation_degrees = Vector3(0, 30, 90 if usato else 0)
-	# capanne costruite sugli archi in basso
-	for k in gg["edifici"].size():
-		var u: int = 140 + (k % 5) * 232
-		var v: int = 640 + int(k / 5) * 95
-		var p := nel_lotto(g, u, v, 0.06)
-		var n := Node3D.new()
-		n.position = p
-		_segnalini.add_child(n)
-		var muro := CylinderMesh.new()
-		muro.top_radius = 0.3
-		muro.bottom_radius = 0.33
-		muro.height = 0.3
-		muro.radial_segments = 10
-		pezzo(muro, mat(Color(0.40, 0.27, 0.14)), Vector3(0, 0.15, 0), n)
-		var tetto := CylinderMesh.new()
-		tetto.top_radius = 0.01
-		tetto.bottom_radius = 0.42
-		tetto.height = 0.36
-		tetto.radial_segments = 10
-		pezzo(tetto, mat(Color(0.62, 0.44, 0.13), 1.0), Vector3(0, 0.48, 0), n)
-	# carte Civiltà: una pila coperta sull'erba
-	var nc: int = gg["carte"].size()
-	if nc > 0:
-		var bx := BoxMesh.new()
-		bx.size = Vector3(0.62, 0.02 * nc, 0.93)
-		var p := nel_lotto(g, 760, 150, 0.06 + bx.size.y / 2)
-		pezzo(bx, mat(Color(0.75, 0.6, 0.3)), p, _segnalini)
-		var q := PlaneMesh.new()
-		q.size = Vector2(0.62, 0.93)
-		pezzo(q, mat_tex("res://assets/img/carte/dorso.jpg"), p + Vector3(0, bx.size.y / 2 + 0.004, 0), _segnalini)
-	if primo:
-		# il capo: un totem accanto al fuoco
-		var palo := CylinderMesh.new()
-		palo.top_radius = 0.07
-		palo.bottom_radius = 0.09
-		palo.height = 0.7
-		pezzo(palo, mat(Color(0.95, 0.55, 0.12)), nel_lotto(g, 640, 250, 0.4), _segnalini)
-		var testa := SphereMesh.new()
-		testa.radius = 0.14
-		testa.height = 0.28
-		pezzo(testa, mat(Color(0.98, 0.75, 0.2)), nel_lotto(g, 640, 250, 0.84), _segnalini)
-
 
 ## Una miniatura: il cavernicolo fatto con Meshy (riggato e animato) su una base del colore del giocatore.
 class Mini extends Node3D:
@@ -1031,7 +951,7 @@ class Mini extends Node3D:
 			position = arrivo
 			anima("fermo", randf() * 3.0)
 			if dove == "":
-				guarda = PI * 0.0 + (randf() - 0.5) * 1.2
+				guarda = (PI * 0.5 if position.x < 0 else -PI * 0.5) + (randf() - 0.5) * 0.8
 
 ## Verso cosa guardano le miniature mentre lavorano.
 const CENTRO_LAVORO := {"caccia": [300, 200], "foresta": [840, 300], "argilla": [1300, 300], "cava": [2040, 280], "fiume": [1900, 780],
