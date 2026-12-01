@@ -46,8 +46,9 @@ func _giro() -> void:
 	main.veloce = true
 	main._avvia({"giocatori": [{"nome": "Rossi", "tipo": "umano", "col": 0}, {"nome": "Blu", "tipo": "umano", "col": 1}, {"nome": "Gialli", "tipo": "umano", "col": 2}, {"nome": "Verdi", "tipo": "umano", "col": 3}], "seme": 77, "primo": 0}, "locale")
 	await scatta("4_partita", 90)
-	main._luogo("foresta")
-	await scatta("5_quanti")
+	if OS.get_cmdline_user_args().size() <= 3:
+		main._luogo("foresta")
+		await scatta("5_quanti")
 	if OS.get_cmdline_user_args().size() > 2:
 		quit()
 		return
@@ -82,6 +83,13 @@ func _giro() -> void:
 	_gioca(m, rng, func(): return false, 20000)
 	main.tavolo.aggiorna(m.S, false)
 	main._ridisegna()
+	UI.svuota(main.strato_dialogo)
+	main.tavolo.bersaglio = main.tavolo.lotti[0] + Vector3(0.0, 0, 2.2)
+	main.tavolo.dist = 14.0
+	main.tavolo.incl = 0.75
+	main.tavolo._metti_camera()
+	await scatta("12b_villaggi", 10)
+	main.tavolo.vista_iniziale()
 	main._fine()
 	await scatta("13_fine", 10)
 	quit()

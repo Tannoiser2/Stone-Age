@@ -8,12 +8,13 @@ signal luogo_toccato(l: String)
 const U := 0.01                 # da unità del tabellone (2296x1600) a metri del mondo
 const GW := 288
 const GH := 201
-const PL := 5.6                 # villaggio del giocatore: larghezza e profondità
-const PP := 3.8
+const PL := 5.4                 # villaggio del giocatore: larghezza e profondità
+const PP := 3.67
 const ALT_MINI := 0.82
 const GIRO_CASA_CAMPO := 74.0
 const GIRO_CASA_ATTREZZI := 99.0
-const CASA := [[300, 70], [350, 150], [430, 160], [470, 80], [250, 140], [520, 150], [560, 80], [300, 215], [400, 232], [500, 225]]
+# posti dei lavoratori nel villaggio (in unità della mappetta 1200x815): attorno al fuoco e sul prato
+const CASA := [[300, 150], [470, 150], [250, 250], [385, 235], [520, 245], [170, 170], [150, 330], [290, 350], [420, 350], [80, 260]]
 const LAVORO := {"caccia": "lancia", "foresta": "taglia", "argilla": "raccogli", "cava": "martella", "fiume": "raccogli",
 	"attrezzi": "martella", "campo": "raccogli", "capanna": "esulta"}
 
@@ -50,6 +51,8 @@ var tempo := 0.0
 var _carte_nodi: Array = []
 var _pile_nodi: Array = []
 var _segnalini: Node3D
+var _villaggi: Array = []
+var _firme: Array = []
 var _mazzo: MeshInstance3D
 var _tex := {}
 var _ultima_dim := Vector2.ZERO
@@ -422,10 +425,10 @@ func vista_iniziale() -> void:
 	var alt := maxf(300.0, 1080.0 - margini.y - margini.w)
 	if due_d:
 		bersaglio = Vector3(0, 0, 0)
-		dist = maxf(16.7 / alt, 26.0 / larg) * 1080.0 / 0.82
+		dist = maxf(16.7 / alt, 35.6 / larg) * 1080.0 / 0.82
 	else:
 		bersaglio = Vector3(0, 0, 0.9)
-		dist = minf(60.0, maxf(35.5 * 1160.0 / larg, 27.0 * 842.0 / alt))
+		dist = minf(66.0, maxf(46.5 * 1160.0 / larg, 27.0 * 842.0 / alt))
 	_metti_camera()
 
 # ------------------------------------------------------------------ ingresso: mouse e tocco
@@ -499,7 +502,7 @@ func ingresso(e: InputEvent) -> void:
 		_metti_camera()
 
 func _zoom(f: float) -> void:
-	dist = clampf(dist * f, 5.0, 60.0)
+	dist = clampf(dist * f, 5.0, 70.0)
 
 func _gira(dimb: float, dincl: float) -> void:
 	imb += dimb
@@ -510,7 +513,7 @@ func _sposta(rel: Vector2) -> void:
 	var dx := Vector3(cos(imb), 0, -sin(imb))
 	var dz := Vector3(sin(imb), 0, cos(imb))
 	bersaglio -= dx * rel.x * k + dz * rel.y * k * (1.0 if due_d else 1.0 / maxf(0.45, sin(incl)))
-	bersaglio.x = clampf(bersaglio.x, -14, 14)
+	bersaglio.x = clampf(bersaglio.x, -18, 18)
 	bersaglio.z = clampf(bersaglio.z, -10, 13)
 	_metti_camera()
 
@@ -613,11 +616,40 @@ func prepara(S: Dictionary) -> void:
 	for i in S_n:
 		colori.append(Dati.COLORI[int(S["G"][i]["col"])])
 		minis.append([])
-	# due strisce di terra ai lati del tabellone: lì aspettano i lavoratori liberi di ogni tribù
-	for lato in [-1.0, 1.0]:
-		var striscia := BoxMesh.new()
-		striscia.size = Vector3(1.5, 0.5, Dati.ALT * U + 0.3)
-		pezzo(striscia, mat(Color(0.30, 0.19, 0.10)), Vector3(lato * (Dati.LARG * U / 2 + 0.15 + 0.75), -0.25, 0), partita)
+	# i villaggi ai lati del tabellone: la mappetta di ogni tribù su uno zoccolo del suo colore
+	lotti = []
+	_villaggi = []
+	_firme = []
+	var meta := int(ceil(S_n / 2.0))
+	for i in S_n:
+		var sx := i < meta
+		var sul_lato := meta if sx else S_n - meta
+		var k := i if sx else i - meta
+		var z := 0.0 if sul_lato <= 1 else (k - 0.5) * (PP + 0.5)
+		var x := Dati.LARG * U / 2 + 0.45 + PL / 2
+		var c := Vector3(-x if sx else x, 0, z)
+		lotti.append(c)
+		var zoccolo := BoxMesh.new()
+		zoccolo.size = Vector3(PL + 0.16, 0.5, PP + 0.16)
+		pezzo(zoccolo, mat(colori[i].darkened(0.2)), c + Vector3(0, -0.2, 0), partita)
+		var sopra := PlaneMesh.new()
+		sopra.size = Vector2(PL, PP)
+		pezzo(sopra, mat_tex("res://assets/img/villaggio.jpg"), c + Vector3(0, 0.055, 0), partita)
+		var nome := Label3D.new()
+		nome.text = str(S["G"][i]["nome"])
+		nome.font = UI.font_titoli
+		nome.font_size = 96
+		nome.pixel_size = 0.0042
+		nome.modulate = colori[i].lightened(0.55)
+		nome.outline_size = 24
+		nome.outline_modulate = Color(0.1, 0.06, 0.03)
+		nome.rotation_degrees.x = -90
+		nome.position = c + Vector3(0, 0.07, PP / 2 + 0.2)
+		partita.add_child(nome)
+		var vn := Node3D.new()
+		partita.add_child(vn)
+		_villaggi.append(vn)
+		_firme.append("")
 	_segnalini = Node3D.new()
 	partita.add_child(_segnalini)
 	aggiorna(S, false)
@@ -637,13 +669,13 @@ func _crea_mini(g: int) -> Mini:
 func a_sinistra(g: int) -> bool:
 	return g < int(ceil(S_n / 2.0))
 
+func nel_lotto(g: int, u: float, v: float, su := 0.06) -> Vector3:
+	var c: Vector3 = lotti[g]
+	return Vector3(c.x + (u / 1200.0 - 0.5) * PL, su, c.z + (v / 815.0 - 0.5) * PP)
+
 func pos_casa(g: int, i: int) -> Vector3:
-	var sx := a_sinistra(g)
-	var sul_lato := int(ceil(S_n / 2.0)) if sx else S_n - int(ceil(S_n / 2.0))
-	var k := g if sx else g - int(ceil(S_n / 2.0))
-	var zc := -1.0 if sul_lato <= 1 else (-4.4 if k == 0 else 2.2)
-	var x := Dati.LARG * U / 2 + 0.5 + (i % 2) * 0.6
-	return Vector3(-x if sx else x, 0.02, zc + (int(i / 2) - 2) * 0.62)
+	var c: Array = CASA[i % CASA.size()]
+	return nel_lotto(g, c[0], c[1], 0.06)
 
 ## Ogni tribù comincia con 3 uomini e 2 donne; i nuovi nati si alternano.
 static func e_donna(i: int) -> bool:
@@ -779,7 +811,7 @@ func aggiorna(S: Dictionary, anim := true) -> float:
 	if nm > 0:
 		var bx := BoxMesh.new()
 		bx.size = Vector3(1.2, 0.02 * nm + 0.02, 1.8)
-		var pm := Vector3(Dati.LARG * U / 2 + 1.05, bx.size.y / 2, 6.6)
+		var pm := Vector3(Dati.LARG * U / 2 + 1.2, bx.size.y / 2, 7.0)
 		_carte_nodi.append(pezzo(bx, mat(Color(0.75, 0.6, 0.3)), pm, partita))
 		_carte_nodi.append(carta_piana("res://assets/img/carte/dorso.jpg", Vector2(1.2, 1.8), pm + Vector3(0, bx.size.y / 2 + 0.005, 0)))
 	# pile delle capanne
@@ -814,8 +846,83 @@ func aggiorna(S: Dictionary, anim := true) -> float:
 		cubo.size = Vector3(0.17, 0.17, 0.17)
 		var pc := Dati.pos_campo(int(gg["campo"]))
 		pezzo(cubo, mat(col), Vector3((pc.x - Dati.LARG / 2) * U - 0.33 + g * 0.22, 0.09, (pc.y - Dati.ALT / 2) * U), _segnalini)
-	# pedina arancione del primo giocatore dentro _villaggio
+		_villaggio(g, gg, int(S["primo"]) == g)
 	return sincronizza(S, anim)
+
+## Il villaggio 3D della tribù: cibo, risorse, attrezzi, capanne costruite, carte. Si rifà solo quando cambia qualcosa.
+func _villaggio(g: int, gg: Dictionary, primo: bool) -> void:
+	var firma := JSON.stringify([gg["cibo"], gg["l"], gg["a"], gg["p"], gg["o"], gg["attrezzi"], gg["usati"], gg["unici"], gg["edifici"].size(), gg["carte"].size(), primo, due_d])
+	if _firme[g] == firma:
+		return
+	_firme[g] = firma
+	var vn: Node3D = _villaggi[g]
+	for c in vn.get_children():
+		c.queue_free()
+	# mucchi: il cibo accanto al fuoco, le risorse sulla terra battuta al centro
+	var dove := {"cibo": [600, 150], "l": [640, 340], "a": [760, 360], "p": [880, 400], "o": [990, 460]}
+	for r in dove:
+		var n := mini(int(gg[r]), 18)
+		for k in n:
+			var b := blocco_risorsa(r, 1.35)
+			var dim: Vector3 = b.get_meta("dim") * 1.35
+			var piano := int(k / 3)
+			b.position = nel_lotto(g, dove[r][0] - 30 + (k % 3) * 30, dove[r][1] - (piano % 2) * 30, 0.07 + dim.y / 2 + int(piano / 2) * dim.y)
+			b.rotation_degrees.y = (k * 37) % 30 - 15
+			vn.add_child(b)
+	# attrezzi: schegge di selce in fila vicino ai massi, coricate se già usate; più chiare quelle da usare una volta
+	var tutti: Array = []
+	for k in gg["attrezzi"].size():
+		tutti.append([int(gg["attrezzi"][k]), (gg["usati"][k] if k < gg["usati"].size() else false), false])
+	for u in gg["unici"]:
+		tutti.append([int(u), false, true])
+	for k in tutti.size():
+		for j in int(tutti[k][0]):
+			var sasso := PrismMesh.new()
+			sasso.size = Vector3(0.15, 0.22, 0.1)
+			var col := Color(0.42, 0.42, 0.45) if tutti[k][1] else (Color(0.9, 0.8, 0.5) if tutti[k][2] else Color(0.74, 0.76, 0.8))
+			var sm := pezzo(sasso, mat(col), nel_lotto(g, 70 + j * 42, 470 + k * 55, 0.1 if tutti[k][1] else 0.17), vn)
+			sm.rotation_degrees = Vector3(0, 25, 90 if tutti[k][1] else 0)
+	# capanne costruite: nascono sulla terra in basso, una accanto all'altra
+	if not due_d:
+		for k in gg["edifici"].size():
+			var lunga: bool = k % 3 == 2
+			var perc := "res://assets/modelli/edificio.glb" if lunga else "res://assets/modelli/capanna.glb"
+			if not ResourceLoader.exists(perc):
+				continue
+			var m3: Node3D = load(perc).instantiate()
+			var sc := 0.36 if lunga else 0.33
+			m3.scale = Vector3(sc, sc, sc)
+			m3.rotation_degrees.y = 80.0 if lunga else float((k * 53) % 60)
+			m3.position = nel_lotto(g, 250 + (k % 6) * 150 + (int(k / 6) % 2) * 70, 560 + (int(k / 6) % 3) * 85, (0.556 if lunga else 0.872) * sc + 0.04)
+			vn.add_child(m3)
+	else:
+		for k in gg["edifici"].size():
+			var cil := CylinderMesh.new()
+			cil.top_radius = 0.26
+			cil.bottom_radius = 0.26
+			cil.height = 0.06
+			pezzo(cil, mat(Color(0.75, 0.55, 0.2)), nel_lotto(g, 250 + (k % 6) * 150, 560 + int(k / 6) * 85, 0.09), vn)
+	# carte Civiltà: una pila coperta in riva all'acqua
+	var nc: int = gg["carte"].size()
+	if nc > 0:
+		var bx := BoxMesh.new()
+		bx.size = Vector3(0.5, 0.02 * nc, 0.75)
+		var p := nel_lotto(g, 1080, 250, 0.06 + bx.size.y / 2)
+		pezzo(bx, mat(Color(0.75, 0.6, 0.3)), p, vn)
+		var q := PlaneMesh.new()
+		q.size = Vector2(0.5, 0.75)
+		pezzo(q, mat_tex("res://assets/img/carte/dorso.jpg"), p + Vector3(0, bx.size.y / 2 + 0.004, 0), vn)
+	if primo:
+		# il capo ha il totem accanto al fuoco
+		var palo := CylinderMesh.new()
+		palo.top_radius = 0.06
+		palo.bottom_radius = 0.08
+		palo.height = 0.7
+		pezzo(palo, mat(Color(0.8, 0.42, 0.1)), nel_lotto(g, 385, 60, 0.4), vn)
+		var testa := SphereMesh.new()
+		testa.radius = 0.13
+		testa.height = 0.26
+		pezzo(testa, mat(Color(0.85, 0.6, 0.15)), nel_lotto(g, 385, 60, 0.82), vn)
 
 ## Una miniatura: il cavernicolo fatto con Meshy (riggato e animato) su una base del colore del giocatore.
 class Mini extends Node3D:
@@ -976,7 +1083,7 @@ class Mini extends Node3D:
 			position = arrivo
 			anima("fermo", randf() * 3.0)
 			if dove == "":
-				guarda = (PI * 0.5 if position.x < 0 else -PI * 0.5) + (randf() - 0.5) * 0.8
+				guarda = (randf() - 0.5) * 1.6
 
 ## Verso cosa guardano le miniature mentre lavorano.
 const CENTRO_LAVORO := {"caccia": [300, 200], "foresta": [840, 300], "argilla": [1300, 300], "cava": [2040, 280], "fiume": [1900, 780],

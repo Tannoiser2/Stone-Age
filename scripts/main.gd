@@ -2,7 +2,7 @@ extends Control
 ## Stone Age - schermata principale: menu, tavolo 3D/2D, pannelli dei giocatori, scelte, stanza online con i telefoni.
 
 const CHIAVE := "stoneage_partita"
-const LARG_LATO := 388.0
+const LARG_LATO := 300.0
 const ALT_SU := 62.0
 const ALT_GIU := 176.0
 const FASI := {"piazza": "1. Piazzare i lavoratori", "azioni": "2. Usare i lavoratori", "cibo": "3. Sfamare la tribù", "fine": "Fine"}
@@ -822,7 +822,7 @@ func _barra_su() -> void:
 ## Larghezza delle plance ai lati: più strette sugli schermi quasi quadrati (iPad), così il tabellone resta grande.
 func _lato() -> float:
 	var vp := get_viewport_rect().size
-	return clampf((vp.x - 1100.0) / 2.0, 290.0, LARG_LATO)
+	return clampf((vp.x - 1200.0) / 2.0, 250.0, LARG_LATO)
 
 func _pannelli() -> void:
 	if m == null:
