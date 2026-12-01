@@ -1177,58 +1177,123 @@ func _chiedi_menu() -> void:
 	r.add_child(UI.bottone("Continua a giocare", func(): UI.svuota(strato_dialogo), 290, 24))
 	v.add_child(r)
 
+const COL_VOCI := {"percorso": Color(0.62, 0.40, 0.18), "risorse": Color(0.55, 0.57, 0.62), "verdi": Color(0.36, 0.62, 0.25),
+	"contadini": Color(0.90, 0.75, 0.30), "attrezzi": Color(0.80, 0.42, 0.14), "costruttori": Color(0.72, 0.52, 0.28), "sciamani": Color(0.60, 0.36, 0.66)}
+const NOMI_VOCI := {"percorso": "Percorso", "risorse": "Risorse", "verdi": "Carte verdi", "contadini": "Contadini", "attrezzi": "Fabbricanti", "costruttori": "Costruttori", "sciamani": "Sciamani"}
+
+## Un riquadro della scheda: titolo colorato, carte di quel tipo, conto con le icone, punti in grande.
+func _tessera_punti(titolo: String, col: Color, carte: Array, conto: Array, punti: int, larg: float) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UI.riquadro(Color(0.14, 0.09, 0.05), col, 4, 14, 10))
+	p.custom_minimum_size = Vector2(larg, 300)
+	var v := UI.colonna(6)
+	p.add_child(v)
+	var t := UI.testo(titolo, 26, col.lightened(0.45), true)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.custom_minimum_size.x = larg - 24
+	v.add_child(t)
+	# le carte, sovrapposte quanto serve per stare nel riquadro
+	var zona := Control.new()
+	zona.custom_minimum_size = Vector2(larg - 24, 126)
+	zona.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(zona)
+	var lc := 84.0
+	var passo := minf(lc + 4, (larg - 24 - lc) / maxf(1.0, carte.size() - 1)) if carte.size() > 1 else 0.0
+	var x0 := (larg - 24 - (lc + passo * (carte.size() - 1))) / 2.0
+	for i in carte.size():
+		var im := UI.immagine("res://assets/img/carte/c%d.jpg" % int(carte[i]), Vector2(lc, 126))
+		im.position = Vector2(x0 + i * passo, 0)
+		im.size = Vector2(lc, 126)
+		zona.add_child(im)
+	if carte.is_empty():
+		var n := UI.testo("nessuna carta", 19, UI.GRIGIO)
+		n.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		n.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		zona.add_child(n)
+	# il conto: "3 x [icona] 4"
+	var r := UI.riga(6)
+	r.alignment = BoxContainer.ALIGNMENT_CENTER
+	for pezzo in conto:
+		if pezzo is String and pezzo.begins_with("@"):
+			var ic := UI.Icona.new()
+			ic.tipo = pezzo.substr(1)
+			ic.colore = col.lightened(0.3)
+			ic.custom_minimum_size = Vector2(30, 30)
+			r.add_child(ic)
+		else:
+			var l := UI.testo(str(pezzo), 24, UI.CREMA)
+			l.add_theme_font_override("font", UI.font_grassetto)
+			r.add_child(l)
+	v.add_child(r)
+	var pt := UI.testo("%d punti" % punti, 34, UI.OCRA if punti > 0 else UI.GRIGIO)
+	pt.add_theme_font_override("font", UI.font_grassetto)
+	pt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(pt)
+	return p
+
 func _villaggio(gi: int) -> void:
 	if m == null:
 		return
 	var g: Dictionary = m.S["G"][gi]
-	var p := UI.pannello(UI.PANNELLO, Dati.COLORI[int(g["col"])], 20)
+	var col: Color = Dati.COLORI[int(g["col"])]
+	var p := UI.pannello(UI.PANNELLO, col, 20)
 	_velo().add_child(p)
-	var v := UI.colonna(10)
+	var v := UI.colonna(12)
 	p.add_child(v)
-	v.add_child(UI.testo("Le carte di %s e i punti che danno" % g["nome"], 40, UI.OCRA, true))
+	var testa := UI.riga(20)
+	var tit := UI.testo("Le carte di %s" % g["nome"], 44, col.lightened(0.5), true)
+	tit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tit.custom_minimum_size.x = 500
+	testa.add_child(tit)
+	testa.add_child(UI.bottone("Chiudi", func(): UI.svuota(strato_dialogo), 180, 24))
+	v.add_child(testa)
 	var pt := m.punteggio(gi)
 	var mo: Dictionary = pt["molt"]
-	var righe := [
-		"Carte verdi: %d culture diverse = %d punti" % [int(pt["n_verdi"]), int(pt["verdi"])],
-		"Contadini: %d figure x livello del cibo %d = %d punti" % [int(mo["contadino"]), int(g["campo"]), int(pt["contadini"])],
-		"Fabbricanti: %d figure x attrezzi %d = %d punti" % [int(mo["attrezzi"]), m.somma_attrezzi(g), int(pt["attrezzi"])],
-		"Costruttori: %d figure x capanne %d = %d punti" % [int(mo["costruttore"]), g["edifici"].size(), int(pt["costruttori"])],
-		"Sciamani: %d figure x lavoratori %d = %d punti" % [int(mo["sciamano"]), int(g["lav"]), int(pt["sciamani"])],
-	]
-	var gr := GridContainer.new()
-	gr.columns = 2
-	gr.add_theme_constant_override("h_separation", 40)
-	for t in righe:
-		var lr := UI.testo(t, 23)
-		lr.custom_minimum_size.x = 580
-		gr.add_child(lr)
-	var tot_carte := int(pt["verdi"]) + int(pt["contadini"]) + int(pt["attrezzi"]) + int(pt["costruttori"]) + int(pt["sciamani"])
-	var lt := UI.testo("Dalle carte: %d punti" % tot_carte, 26, UI.OCRA)
-	lt.add_theme_font_override("font", UI.font_grassetto)
-	lt.custom_minimum_size.x = 580
-	gr.add_child(lt)
-	v.add_child(gr)
-	v.add_child(UI.testo("Sul percorso %d, risorse rimaste %d: oggi in tutto %d punti." % [int(pt["percorso"]), int(pt["risorse"]), int(pt["totale"])], 22, UI.GRIGIO))
-	v.add_child(UI.testo("Carte Civiltà: %d" % g["carte"].size(), 22))
-	var griglia := GridContainer.new()
-	griglia.columns = 13
-	griglia.add_theme_constant_override("h_separation", 6)
-	griglia.add_theme_constant_override("v_separation", 6)
+	var per_tipo := {"verdi": [], "contadino": [], "attrezzi": [], "costruttore": [], "sciamano": []}
 	var carte: Array = g["carte"].duplicate()
 	carte.sort_custom(func(a, b): return _ordine_carta(int(a)) < _ordine_carta(int(b)))
 	for id in carte:
-		griglia.add_child(UI.immagine("res://assets/img/carte/c%d.jpg" % int(id), Vector2(90, 135)))
-	griglia.custom_minimum_size = Vector2(1250, 135)
-	v.add_child(griglia)
-	v.add_child(UI.testo("Capanne costruite: %d" % g["edifici"].size(), 22))
-	var ge := GridContainer.new()
-	ge.columns = 16
-	ge.add_theme_constant_override("h_separation", 6)
-	for id in g["edifici"]:
-		ge.add_child(UI.immagine("res://assets/img/edifici/e%d.jpg" % int(Dati.EDIFICI[int(id)][0]), Vector2(72, 92)))
-	ge.custom_minimum_size = Vector2(1250, 92)
-	v.add_child(ge)
-	v.add_child(_centra(UI.bottone("Chiudi", func(): UI.svuota(strato_dialogo), 220, 24)))
+		var c: Dictionary = Dati.CARTE[int(id)]
+		per_tipo["verdi" if c.has("v") else str(c["m"][0])].append(int(id))
+	var riga := UI.riga(10)
+	var nv := int(pt["n_verdi"])
+	var doppie: int = per_tipo["verdi"].size() - nv
+	var conto_v: Array = ["%d culture: %d x %d" % [nv, nv, nv]]
+	if doppie > 0:
+		conto_v = ["%d x %d, più i doppioni" % [nv, nv]]
+	riga.add_child(_tessera_punti("Carte verdi", COL_VOCI["verdi"], per_tipo["verdi"], conto_v, int(pt["verdi"]), 400))
+	riga.add_child(_tessera_punti("Contadini", COL_VOCI["contadini"], per_tipo["contadino"], [str(int(mo["contadino"])), "x", "@campo", str(int(g["campo"]))], int(pt["contadini"]), 258))
+	riga.add_child(_tessera_punti("Fabbricanti", COL_VOCI["attrezzi"], per_tipo["attrezzi"], [str(int(mo["attrezzi"])), "x", "@attrezzo", str(m.somma_attrezzi(g))], int(pt["attrezzi"]), 258))
+	riga.add_child(_tessera_punti("Costruttori", COL_VOCI["costruttori"], per_tipo["costruttore"], [str(int(mo["costruttore"])), "x", "@capanna", str(g["edifici"].size())], int(pt["costruttori"]), 258))
+	riga.add_child(_tessera_punti("Sciamani", COL_VOCI["sciamani"], per_tipo["sciamano"], [str(int(mo["sciamano"])), "x", "@lav", str(int(g["lav"]))], int(pt["sciamani"]), 258))
+	v.add_child(riga)
+	v.add_child(UI.paragrafo("Il primo numero è quante figure hai sulle carte; il secondo è il livello del cibo, la somma degli attrezzi, le capanne costruite o i lavoratori.", 1440, 19, UI.GRIGIO))
+	# la somma: percorso + risorse + carte = totale di oggi
+	var somma := UI.riga(18)
+	somma.alignment = BoxContainer.ALIGNMENT_CENTER
+	var dalle_carte := int(pt["verdi"]) + int(pt["contadini"]) + int(pt["attrezzi"]) + int(pt["costruttori"]) + int(pt["sciamani"])
+	var voci := [["Sul percorso", int(pt["percorso"]), UI.CREMA], ["+", -1, UI.GRIGIO], ["Risorse rimaste", int(pt["risorse"]), UI.CREMA], ["+", -1, UI.GRIGIO], ["Dalle carte", dalle_carte, UI.CREMA], ["=", -1, UI.GRIGIO], ["Totale oggi", int(pt["totale"]), UI.OCRA]]
+	for vo in voci:
+		if int(vo[1]) < 0:
+			somma.add_child(UI.testo(str(vo[0]), 44, vo[2]))
+			continue
+		var c := UI.colonna(0)
+		var e := UI.testo(str(vo[0]), 20, UI.GRIGIO)
+		e.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		c.add_child(e)
+		var n := UI.testo(str(vo[1]), 46 if vo[2] == UI.OCRA else 38, vo[2])
+		n.add_theme_font_override("font", UI.font_grassetto)
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		c.add_child(n)
+		somma.add_child(c)
+	v.add_child(somma)
+	if not g["edifici"].is_empty():
+		var re := UI.riga(6)
+		var et := UI.testo("Capanne costruite: %d  " % g["edifici"].size(), 22)
+		re.add_child(et)
+		for k in mini(g["edifici"].size(), 16):
+			re.add_child(UI.immagine("res://assets/img/edifici/e%d.jpg" % int(Dati.EDIFICI[int(g["edifici"][k])][0]), Vector2(56, 72)))
+		v.add_child(re)
 
 func _ordine_carta(id: int) -> int:
 	var c: Dictionary = Dati.CARTE[id]
@@ -1236,32 +1301,132 @@ func _ordine_carta(id: int) -> int:
 		return Dati.CULTURE.keys().find(c["v"])
 	return 10 + Dati.MOLT.keys().find(c["m"][0])
 
+## Fine partita: le tribù in ordine, il totale che sale contando e una colonna che cresce voce per voce.
 func _fine() -> void:
 	var att: Dictionary = m.S["attesa"]
 	var cl: Array = att["classifica"]
-	var p := UI.pannello(UI.PANNELLO, UI.OCRA, 24)
+	tavolo.evidenzia([])
+	tavolo.fermo_camera = true          # il tabellone gira piano sullo sfondo
+	tavolo.esulta(int(cl[0]["g"]))
+	var p := UI.pannello(Color(0.16, 0.105, 0.06, 0.94), UI.OCRA, 24)
 	_velo().add_child(p)
 	var v := UI.colonna(10)
 	p.add_child(v)
-	v.add_child(UI.testo("Vince %s" % cl[0]["nome"], 56, UI.OCRA, true))
-	v.add_child(UI.paragrafo(str(att["motivo"]), 900, 22, UI.GRIGIO))
-	var gr := GridContainer.new()
-	gr.columns = cl.size() + 1
-	gr.add_theme_constant_override("h_separation", 34)
-	gr.add_theme_constant_override("v_separation", 4)
-	gr.add_child(UI.testo("", 22))
+	var col_v: Color = Dati.COLORI[int(m.S["G"][int(cl[0]["g"])]["col"])]
+	var tit := UI.testo("Vince la tribù dei %s" % cl[0]["nome"] if cl.size() > 1 and cl[0]["totale"] != cl[1]["totale"] else "Vince %s allo spareggio" % cl[0]["nome"], 62, col_v.lightened(0.5), true)
+	tit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(tit)
+	var sotto := UI.testo("%s Round giocati: %d." % [att["motivo"], int(m.S["round"])], 22, UI.GRIGIO)
+	sotto.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(sotto)
+	var massimo := 1
 	for c in cl:
-		gr.add_child(UI.testo(str(c["nome"]), 28, Dati.COLORI[int(m.S["G"][int(c["g"])]["col"])].lightened(0.5), true))
-	for voce in [["Percorso dei punti", "percorso"], ["Risorse rimaste", "risorse"], ["Carte verdi", "verdi"], ["Contadini x cibo", "contadini"], ["Fabbricanti x attrezzi", "attrezzi"], ["Costruttori x capanne", "costruttori"], ["Sciamani x lavoratori", "sciamani"], ["Totale", "totale"]]:
-		gr.add_child(UI.testo(str(voce[0]), 24, UI.OCRA if voce[1] == "totale" else UI.CREMA))
-		for c in cl:
-			var l := UI.testo(str(int(c[voce[1]])), 34 if voce[1] == "totale" else 24, UI.OCRA if voce[1] == "totale" else UI.CREMA)
-			l.add_theme_font_override("font", UI.font_grassetto)
-			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			gr.add_child(l)
-	v.add_child(gr)
+		massimo = maxi(massimo, int(c["totale"]))
+	var riga := UI.riga(16)
+	riga.alignment = BoxContainer.ALIGNMENT_CENTER
+	var posti := ["1° posto", "2° posto", "3° posto", "4° posto"]
+	for i in cl.size():
+		var c: Dictionary = cl[i]
+		var col: Color = Dati.COLORI[int(m.S["G"][int(c["g"])]["col"])]
+		var pc := PanelContainer.new()
+		pc.add_theme_stylebox_override("panel", UI.riquadro(Color(0.24, 0.16, 0.09) if i == 0 else Color(0.14, 0.09, 0.05), col if i == 0 else col.darkened(0.3), 6 if i == 0 else 3, 16, 12))
+		pc.custom_minimum_size = Vector2(330, 0)
+		var vc := UI.colonna(4)
+		pc.add_child(vc)
+		var posto := UI.testo(posti[i], 22, UI.OCRA if i == 0 else UI.GRIGIO)
+		posto.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vc.add_child(posto)
+		var nome := UI.testo(str(c["nome"]), 38, col.lightened(0.5), true)
+		nome.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		nome.custom_minimum_size.x = 300
+		nome.clip_text = true
+		vc.add_child(nome)
+		var tot := UI.testo("0", 76, UI.OCRA if i == 0 else UI.CREMA)
+		tot.add_theme_font_override("font", UI.font_grassetto)
+		tot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vc.add_child(tot)
+		var corpo := UI.riga(12)
+		vc.add_child(corpo)
+		var barra := Colonna.new()
+		barra.custom_minimum_size = Vector2(64, 300)
+		barra.massimo = massimo
+		for k in COL_VOCI:
+			barra.pezzi.append([maxi(0, int(c[k])), COL_VOCI[k]])
+		corpo.add_child(barra)
+		var voci := UI.colonna(3)
+		voci.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		corpo.add_child(voci)
+		for k in COL_VOCI:
+			var rv := UI.riga(8)
+			var q := ColorRect.new()
+			q.color = COL_VOCI[k]
+			q.custom_minimum_size = Vector2(20, 20)
+			q.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			q.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			rv.add_child(q)
+			var e := UI.testo(NOMI_VOCI[k], 22, UI.CREMA if int(c[k]) != 0 else UI.GRIGIO)
+			e.custom_minimum_size.x = 130
+			e.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			rv.add_child(e)
+			var n := UI.testo(str(int(c[k])), 24, UI.CREMA if int(c[k]) != 0 else UI.GRIGIO)
+			n.add_theme_font_override("font", UI.font_grassetto)
+			n.custom_minimum_size.x = 44
+			n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			rv.add_child(n)
+			voci.add_child(rv)
+		var gg: Dictionary = m.S["G"][int(c["g"])]
+		var extra := UI.testo("%d carte, %d capanne, %d lavoratori" % [gg["carte"].size(), gg["edifici"].size(), int(gg["lav"])], 18, UI.GRIGIO)
+		extra.custom_minimum_size.x = 200
+		voci.add_child(extra)
+		if int(gg.get("fami", 0)) > 0:
+			voci.add_child(UI.testo("Senza cibo %d volte" % int(gg["fami"]), 18, UI.ARGILLA.lightened(0.3)))
+		riga.add_child(pc)
+		# il totale sale contando, la colonna cresce: l'ultimo in classifica per primo, il vincitore per ultimo
+		var finale := int(c["totale"])
+		var tw := pc.create_tween()
+		tw.tween_interval((cl.size() - 1 - i) * 0.5)
+		tw.tween_method(func(x: float):
+			tot.text = str(int(round(x * finale)))
+			barra.t = x
+			barra.queue_redraw(), 0.0, 1.0, 1.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		if i == 0:
+			pc.pivot_offset = Vector2(165, 250)
+			tw.tween_property(pc, "scale", Vector2(1.05, 1.05), 0.25)
+			tw.tween_property(pc, "scale", Vector2.ONE, 0.25)
+	v.add_child(riga)
 	var r := UI.riga(12)
 	r.alignment = BoxContainer.ALIGNMENT_CENTER
-	r.add_child(UI.bottone("Guarda il tabellone", func(): UI.svuota(strato_dialogo), 300, 24, UI.CREMA))
+	r.add_child(UI.bottone("Guarda il tabellone", func():
+		UI.svuota(strato_dialogo)
+		tavolo.fermo_camera = false
+		tavolo.vista_iniziale(), 300, 24, UI.CREMA))
 	r.add_child(UI.bottone("Torna al menu", func(): rete.chiudi(); _menu(), 260, 24))
 	v.add_child(r)
+
+
+## La colonna dei punti a pezzi colorati che cresce dal basso (t da 0 a 1).
+class Colonna extends Control:
+	var pezzi: Array = []       # [punti, colore]
+	var massimo := 1
+	var t := 0.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.1, 0.06, 0.03))
+		var somma := 0
+		for p in pezzi:
+			somma += int(p[0])
+		var visibili := somma * t
+		var y := size.y
+		var fatti := 0.0
+		for p in pezzi:
+			var quanti := clampf(visibili - fatti, 0.0, float(p[0]))
+			fatti += float(p[0])
+			if quanti <= 0.0:
+				continue
+			var h := quanti / float(massimo) * size.y
+			y -= h
+			draw_rect(Rect2(3, y, size.x - 6, h - 1), p[1])
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.45, 0.32, 0.15), false, 3.0)
