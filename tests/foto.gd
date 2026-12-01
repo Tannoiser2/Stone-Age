@@ -74,11 +74,12 @@ func _giro() -> void:
 	main.tavolo.imposta_2d(false)
 	main._ridisegna()
 	main.tavolo.velocita = 1.0
+	main.tavolo.manda(0, "edif1", 1)
 	main.tavolo.tira_dadi("foresta", [3, 5, 6, 2])
 	await scatta("9b_dadi", 50)
 	main.tavolo.mostra_raccolto(0, "l", 5)
-	main.tavolo.dist = 14.0
-	main.tavolo.bersaglio = Vector3(-2.5, 0, -2.5)
+	main.tavolo.dist = 17.0
+	main.tavolo.bersaglio = Vector3(-3.0, 0, 0.5)
 	main.tavolo._metti_camera()
 	await scatta("9c_raccolto", 4)
 	main.tavolo.bersaglio = Vector3(7.5, 0, -2.8)
@@ -104,8 +105,8 @@ func _giro() -> void:
 	main.tavolo.aggiorna(m.S, false)
 	main._ridisegna()
 	UI.svuota(main.strato_dialogo)
-	main.tavolo.bersaglio = main.tavolo.lotti[3] + Vector3(0.0, 0, 0.3)
-	main.tavolo.dist = 13.0
+	main.tavolo.bersaglio = main.tavolo.lotti[3] + Vector3(-0.5, 0, 0.5)
+	main.tavolo.dist = 15.0
 	main.tavolo.incl = 0.75
 	main.tavolo._metti_camera()
 	await scatta("12b_villaggi", 10)
