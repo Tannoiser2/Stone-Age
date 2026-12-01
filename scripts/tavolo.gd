@@ -4,12 +4,13 @@ extends Node3D
 ## e miniature che camminano e lavorano. La vista 2D è lo stesso tavolo appiattito e visto dall'alto.
 
 signal luogo_toccato(l: String)
+signal mazzo_toccato(g: int)
 
 const U := 0.01                 # da unità del tabellone (2296x1600) a metri del mondo
 const GW := 288
 const GH := 201
-const PL := 5.4                 # villaggio del giocatore: larghezza e profondità
-const PP := 3.67
+const PL := 8.0                 # villaggio del giocatore: larghezza e profondità
+const PP := 5.43
 const ALT_MINI := 0.82
 const GIRO_CASA_CAMPO := 74.0
 const GIRO_CASA_ATTREZZI := 99.0
@@ -53,6 +54,13 @@ var _pile_nodi: Array = []
 var _segnalini: Node3D
 var _villaggi: Array = []
 var _firme: Array = []
+var _nomi: Array = []
+var _pos_mazzetto: Array = []
+var villaggi_nodo: Node3D
+var dadi_nodo: Node3D
+var _dadi_fine := Vector3.ZERO
+var _fila_nodi := {}
+var _tw_dadi: Tween
 var _mazzo: MeshInstance3D
 var _tex := {}
 var _ultima_dim := Vector2.ZERO
@@ -211,36 +219,43 @@ func _alberi() -> void:
 	var punti = JSON.parse_string(f.get_as_text())
 	if not (punti is Array):
 		return
-	var tronco := CylinderMesh.new()
-	tronco.top_radius = 0.05
-	tronco.bottom_radius = 0.08
-	tronco.height = 0.5
-	tronco.radial_segments = 6
-	tronco.rings = 1
-	var strati := [[0.32, 0.65, 0.5, Color(0.07, 0.17, 0.06)], [0.24, 0.55, 0.85, Color(0.09, 0.21, 0.07)], [0.15, 0.45, 1.15, Color(0.12, 0.26, 0.09)]]
-	var gruppi: Array = [[tronco, mat(Color(0.30, 0.19, 0.10)), 0.25]]
-	for s in strati:
-		var cono := CylinderMesh.new()
-		cono.top_radius = 0.0
-		cono.bottom_radius = s[0]
-		cono.height = s[1]
-		cono.radial_segments = 7
-		cono.rings = 1
-		gruppi.append([cono, mat(s[3], 1.0), s[2]])
-	for gr in gruppi:
+	# i due alberi di Stefano, alternati, ognuno girato e scalato un po' a caso
+	var tipi: Array = []
+	for nome in ["albero1", "albero2"]:
+		var perc := "res://assets/modelli/%s.glb" % nome
+		if ResourceLoader.exists(perc):
+			var sc: Node3D = load(perc).instantiate()
+			var trovati := sc.find_children("*", "MeshInstance3D", true, false)
+			if not trovati.is_empty():
+				var mi0: MeshInstance3D = trovati[0]
+				var m0: Material = mi0.mesh.surface_get_material(0)
+				if m0 is StandardMaterial3D:
+					m0.roughness = 1.0
+					m0.metallic_specular = 0.0
+					m0.albedo_color = Color(0.72, 0.72, 0.72)
+				tipi.append([mi0.mesh, mi0.get_aabb()])
+			sc.free()
+	if tipi.is_empty():
+		return
+	for t in tipi.size():
+		var quali: Array = []
+		for i in punti.size():
+			if i % tipi.size() == t:
+				quali.append(punti[i])
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = gr[0]
-		mm.instance_count = punti.size()
-		for i in punti.size():
-			var p: Array = punti[i]
-			var sc := float(p[2])
+		mm.mesh = tipi[t][0]
+		mm.instance_count = quali.size()
+		var box: AABB = tipi[t][1]
+		for i in quali.size():
+			var p: Array = quali[i]
+			var sc := float(p[2]) * 1.55 / box.size.y
 			var o := mondo(float(p[0]), float(p[1]))
-			mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(sc, sc, sc)), o + Vector3(0, float(gr[2]) * sc, 0)))
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.material_override = gr[1]
-		rilievi.add_child(mi)
+			var base := Basis(Vector3.UP, fmod(float(p[0]) * 0.37 + float(p[1]) * 0.11, TAU)).scaled(Vector3(sc, sc, sc))
+			mm.set_instance_transform(i, Transform3D(base, o + Vector3(0, -box.position.y * sc - 0.05, 0)))
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		rilievi.add_child(mmi)
 
 func _capanna_tonda(px: float, py: float, raggio: float, padre: Node, col_tetto := Color(0.62, 0.44, 0.13)) -> Node3D:
 	var n := Node3D.new()
@@ -290,9 +305,9 @@ func _capanne() -> void:
 	# capanna dell'amore, capanna e casa del fabbricante di attrezzi, casa del contadino, campo di grano
 	_modello("res://assets/modelli/capanna.glb", 905, 1020, Vector3(0.93, 0.93, 0.93), 0.0)
 	_modello("res://assets/modelli/capanna.glb", 1192, 700, Vector3(0.66, 0.66, 0.66), 25.0)
-	_modello("res://assets/modelli/edificio.glb", 1294, 765, Vector3(0.88, 0.88, 0.92), GIRO_CASA_ATTREZZI, -5.2)
-	_modello("res://assets/modelli/edificio.glb", 800, 838, Vector3(1.0, 1.0, 1.15), GIRO_CASA_CAMPO, -5.2)
-	_modello("res://assets/modelli/campo.glb", 631, 972, Vector3(1.18, 1.0, 1.3), -22.0, -27.6)
+	_modello("res://assets/modelli/edificio.glb", 1294, 765, Vector3(0.88, 0.88, 0.92), GIRO_CASA_ATTREZZI)
+	_modello("res://assets/modelli/edificio.glb", 800, 838, Vector3(1.0, 1.0, 1.15), GIRO_CASA_CAMPO)
+	_modello("res://assets/modelli/campo.glb", 631, 972, Vector3(1.45, 1.0, 1.2), -14.0)
 	var blocchi := [["l", 805, 240, Vector3(1.1, 0.26, 0.3), -22.0], ["a", 1390, 250, Vector3(1.0, 0.3, 0.5), -12.0], ["p", 1955, 240, Vector3(0.7, 0.6, 0.7), 20.0], ["o", 2060, 750, Vector3(1.0, 0.4, 0.5), 28.0]]
 	for b in blocchi:
 		var m := blocco_risorsa(str(b[0]), 1.0)
@@ -410,6 +425,8 @@ func imposta_2d(si: bool) -> void:
 	scala_y = 0.0 if si else 1.0
 	terreno.scale.y = 0.0001 if si else 1.0
 	rilievi.visible = not si
+	if villaggi_nodo != null and is_instance_valid(villaggi_nodo):
+		villaggi_nodo.visible = not si
 	for lista in minis:
 		for mn in lista:
 			mn.vista_2d(si)
@@ -425,10 +442,10 @@ func vista_iniziale() -> void:
 	var alt := maxf(300.0, 1080.0 - margini.y - margini.w)
 	if due_d:
 		bersaglio = Vector3(0, 0, 0)
-		dist = maxf(16.7 / alt, 35.6 / larg) * 1080.0 / 0.82
+		dist = maxf(16.7 / alt, 24.6 / larg) * 1080.0 / 0.82
 	else:
 		bersaglio = Vector3(0, 0, 0.9)
-		dist = minf(66.0, maxf(46.5 * 1160.0 / larg, 27.0 * 842.0 / alt))
+		dist = minf(70.0, maxf(73000.0 / larg, 27.0 * 842.0 / alt))
 	_metti_camera()
 
 # ------------------------------------------------------------------ ingresso: mouse e tocco
@@ -521,6 +538,15 @@ func _tocco(p: Vector2) -> void:
 	var l := luogo_vicino(p)
 	if l != "":
 		luogo_toccato.emit(l)
+		return
+	# il mazzetto di carte di un villaggio: apre le carte di quella tribù
+	if not due_d:
+		var lim := 80.0 * get_viewport().get_visible_rect().size.y / 1080.0
+		for g in _pos_mazzetto.size():
+			var q: Vector3 = _pos_mazzetto[g]
+			if not cam.is_position_behind(q) and cam.unproject_position(q).distance_to(p) < lim:
+				mazzo_toccato.emit(g)
+				return
 
 func punti_luogo(l: String) -> Array:
 	var out: Array = []
@@ -620,34 +646,42 @@ func prepara(S: Dictionary) -> void:
 	lotti = []
 	_villaggi = []
 	_firme = []
+	_nomi = []
+	_pos_mazzetto = []
+	_fila_nodi = {}
+	villaggi_nodo = Node3D.new()
+	villaggi_nodo.visible = not due_d
+	partita.add_child(villaggi_nodo)
+	dadi_nodo = Node3D.new()
+	partita.add_child(dadi_nodo)
 	var meta := int(ceil(S_n / 2.0))
 	for i in S_n:
 		var sx := i < meta
 		var sul_lato := meta if sx else S_n - meta
 		var k := i if sx else i - meta
-		var z := 0.0 if sul_lato <= 1 else (k - 0.5) * (PP + 0.5)
-		var x := Dati.LARG * U / 2 + 0.45 + PL / 2
+		var z := 0.0 if sul_lato <= 1 else (k - 0.5) * (PP + 1.1) - 0.3
+		var x := Dati.LARG * U / 2 + 0.5 + PL / 2
 		var c := Vector3(-x if sx else x, 0, z)
 		lotti.append(c)
 		var zoccolo := BoxMesh.new()
-		zoccolo.size = Vector3(PL + 0.16, 0.5, PP + 0.16)
-		pezzo(zoccolo, mat(colori[i].darkened(0.2)), c + Vector3(0, -0.2, 0), partita)
+		zoccolo.size = Vector3(PL + 0.2, 0.5, PP + 0.2)
+		pezzo(zoccolo, mat(colori[i].darkened(0.2)), c + Vector3(0, -0.2, 0), villaggi_nodo)
 		var sopra := PlaneMesh.new()
 		sopra.size = Vector2(PL, PP)
-		pezzo(sopra, mat_tex("res://assets/img/villaggio.jpg"), c + Vector3(0, 0.055, 0), partita)
+		pezzo(sopra, mat_tex("res://assets/img/villaggio.jpg"), c + Vector3(0, 0.055, 0), villaggi_nodo)
 		var nome := Label3D.new()
-		nome.text = str(S["G"][i]["nome"])
 		nome.font = UI.font_titoli
-		nome.font_size = 96
-		nome.pixel_size = 0.0042
-		nome.modulate = colori[i].lightened(0.55)
-		nome.outline_size = 24
+		nome.font_size = 150
+		nome.pixel_size = 0.0055
+		nome.outline_size = 26
 		nome.outline_modulate = Color(0.1, 0.06, 0.03)
 		nome.rotation_degrees.x = -90
-		nome.position = c + Vector3(0, 0.07, PP / 2 + 0.2)
-		partita.add_child(nome)
+		nome.position = c + Vector3(0, 0.07, PP / 2 + 0.55)
+		villaggi_nodo.add_child(nome)
+		_nomi.append(nome)
+		_pos_mazzetto.append(Vector3(0, -99, 0))
 		var vn := Node3D.new()
-		partita.add_child(vn)
+		villaggi_nodo.add_child(vn)
 		_villaggi.append(vn)
 		_firme.append("")
 	_segnalini = Node3D.new()
@@ -797,21 +831,46 @@ func carta_piana(percorso: String, dim: Vector2, pos: Vector3) -> MeshInstance3D
 	return mi
 
 func aggiorna(S: Dictionary, anim := true) -> float:
-	# carte Civiltà sul tabellone
+	# carte Civiltà sul tabellone: quelle rimaste scorrono verso destra, le nuove arrivano dal mazzo
 	for n in _carte_nodi:
 		n.queue_free()
 	_carte_nodi = []
+	var pm := Vector3(Dati.LARG * U / 2 + 1.3, 0.3, -7.0)
+	var vive := {}
 	for i in 4:
 		var id := int(S["fila"][i])
-		if id >= 0:
-			var c: Array = Dati.POSTO_CARTA[i]
-			_carte_nodi.append(carta_piana("res://assets/img/carte/c%d.jpg" % id, Vector2(c[2] * U, c[3] * U), mondo(c[0], c[1]) * Vector3(1, 0, 1) + Vector3(0, 0.03, 0)))
-	# mazzo fuori dal tabellone, a destra
+		if id < 0:
+			continue
+		vive[id] = true
+		var c: Array = Dati.POSTO_CARTA[i]
+		var dest := mondo(c[0], c[1]) * Vector3(1, 0, 1) + Vector3(0, 0.03, 0)
+		var nodo: MeshInstance3D = _fila_nodi.get(id)
+		var nuova := nodo == null or not is_instance_valid(nodo)
+		if nuova:
+			nodo = carta_piana("res://assets/img/carte/c%d.jpg" % id, Vector2(c[2] * U, c[3] * U), pm if anim else dest)
+			_fila_nodi[id] = nodo
+		if nodo.position.distance_to(dest) > 0.02 and nodo.get_meta("dest", Vector3.INF) != dest:
+			nodo.set_meta("dest", dest)
+			if anim:
+				var tw := nodo.create_tween()
+				tw.tween_interval((3 - i) * 0.15 / velocita)
+				if nuova:
+					tw.tween_property(nodo, "position", Vector3(pm.x, 2.6, pm.z), 0.2 / velocita)
+					tw.tween_property(nodo, "position", Vector3(dest.x, 2.6, dest.z), 0.55 / velocita).set_trans(Tween.TRANS_SINE)
+				tw.tween_property(nodo, "position", dest, 0.4 / velocita).set_trans(Tween.TRANS_SINE)
+			else:
+				nodo.position = dest
+	for id in _fila_nodi.keys():
+		if not vive.has(id):
+			if is_instance_valid(_fila_nodi[id]):
+				_fila_nodi[id].queue_free()
+			_fila_nodi.erase(id)
+	# mazzo fuori dal tabellone, in alto a destra
 	var nm: int = S["mazzo"].size()
 	if nm > 0:
 		var bx := BoxMesh.new()
 		bx.size = Vector3(1.2, 0.02 * nm + 0.02, 1.8)
-		var pm := Vector3(Dati.LARG * U / 2 + 1.2, bx.size.y / 2, 7.0)
+		pm.y = bx.size.y / 2
 		_carte_nodi.append(pezzo(bx, mat(Color(0.75, 0.6, 0.3)), pm, partita))
 		_carte_nodi.append(carta_piana("res://assets/img/carte/dorso.jpg", Vector2(1.2, 1.8), pm + Vector3(0, bx.size.y / 2 + 0.005, 0)))
 	# pile delle capanne
@@ -843,86 +902,265 @@ func aggiorna(S: Dictionary, anim := true) -> float:
 		var sfas := Vector2((g % 2) * 0.2 - 0.1, (g / 2) * 0.2 - 0.1)
 		pezzo(cil, mat(col), Vector3((pp.x - Dati.LARG / 2) * U + sfas.x, 0.08, (pp.y - Dati.ALT / 2) * U + sfas.y), _segnalini)
 		var cubo := BoxMesh.new()
-		cubo.size = Vector3(0.17, 0.17, 0.17)
+		cubo.size = Vector3(0.3, 0.3, 0.3)
 		var pc := Dati.pos_campo(int(gg["campo"]))
-		pezzo(cubo, mat(col), Vector3((pc.x - Dati.LARG / 2) * U - 0.33 + g * 0.22, 0.09, (pc.y - Dati.ALT / 2) * U), _segnalini)
-		_villaggio(g, gg, int(S["primo"]) == g)
+		pezzo(cubo, mat(col), Vector3((pc.x - Dati.LARG / 2) * U - 0.17 + (g % 2) * 0.34, 0.16, (pc.y - Dati.ALT / 2) * U - 0.17 + int(g / 2) * 0.34), _segnalini)
+		var att = S["attesa"]
+		var di_turno: bool = att != null and str(att["tipo"]) != "fine" and int(att.get("g", -1)) == g
+		_villaggio(g, gg, int(S["primo"]) == g, di_turno)
 	return sincronizza(S, anim)
 
+## Un numero accanto ai mucchi: inclinato verso chi guarda dal lato dei giocatori, fermo (non segue la camera).
+func numero3d(t: String, pos: Vector3, padre: Node, px := 120, col := Color.WHITE) -> Label3D:
+	var l := Label3D.new()
+	l.text = t
+	l.font = UI.font_grassetto
+	l.font_size = px
+	l.pixel_size = 0.0062
+	l.modulate = col
+	l.outline_size = 30
+	l.outline_modulate = Color(0.08, 0.05, 0.02)
+	l.rotation_degrees.x = -55
+	l.position = pos
+	padre.add_child(l)
+	return l
+
+## Una pedina cibo originale (1, 2, 5 o 10): gettone spesso con il suo disegno sopra.
+func gettone_cibo(v: int, raggio := 0.3) -> Node3D:
+	var n := Node3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = raggio
+	c.bottom_radius = raggio
+	c.height = 0.1
+	c.radial_segments = 20
+	pezzo(c, mat({1: Color(0.12, 0.25, 0.08), 2: Color(0.35, 0.2, 0.08), 5: Color(0.2, 0.35, 0.42), 10: Color(0.35, 0.1, 0.05)}[v]), Vector3(0, 0.05, 0), n)
+	var q := PlaneMesh.new()
+	q.size = Vector2(raggio * 2, raggio * 2)
+	var m := mat_tex("res://assets/img/gettoni/cibo%d.png" % v)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	pezzo(q, m, Vector3(0, 0.102, 0), n).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.set_meta("alt", 0.1)
+	return n
+
+static func tagli_cibo(n: int) -> Array:
+	var out: Array = []
+	for v in [10, 5, 2, 1]:
+		while n >= v:
+			out.append(v)
+			n -= v
+	return out
+
+## Dove sta il mucchio di una risorsa nel villaggio (in unità della mappetta).
+const MUCCHI := {"cibo": [610, 130], "l": [580, 370], "a": [705, 385], "p": [830, 400], "o": [950, 425]}
+const SCALA_RIS := 3.0
+
 ## Il villaggio 3D della tribù: cibo, risorse, attrezzi, capanne costruite, carte. Si rifà solo quando cambia qualcosa.
-func _villaggio(g: int, gg: Dictionary, primo: bool) -> void:
-	var firma := JSON.stringify([gg["cibo"], gg["l"], gg["a"], gg["p"], gg["o"], gg["attrezzi"], gg["usati"], gg["unici"], gg["edifici"].size(), gg["carte"].size(), primo, due_d])
+func _villaggio(g: int, gg: Dictionary, primo: bool, di_turno := false) -> void:
+	var firma := JSON.stringify([gg["cibo"], gg["l"], gg["a"], gg["p"], gg["o"], gg["attrezzi"], gg["usati"], gg["unici"], gg["edifici"].size(), gg["carte"].size(), primo, gg["pv"], gg["campo"], di_turno, gg["jolly"]])
 	if _firme[g] == firma:
 		return
 	_firme[g] = firma
+	var nome: Label3D = _nomi[g]
+	nome.text = "%s%s   %d punti" % [gg["nome"], " (capo)" if primo else "", int(gg["pv"])]
+	nome.modulate = Color(1, 1, 0.85) if di_turno else colori[g].lightened(0.5)
+	nome.scale = Vector3.ONE * (1.15 if di_turno else 0.9)
 	var vn: Node3D = _villaggi[g]
 	for c in vn.get_children():
 		c.queue_free()
-	# mucchi: il cibo accanto al fuoco, le risorse sulla terra battuta al centro
-	var dove := {"cibo": [600, 150], "l": [640, 340], "a": [760, 360], "p": [880, 400], "o": [990, 460]}
-	for r in dove:
-		var n := mini(int(gg[r]), 18)
-		for k in n:
-			var b := blocco_risorsa(r, 1.35)
-			var dim: Vector3 = b.get_meta("dim") * 1.35
-			var piano := int(k / 3)
-			b.position = nel_lotto(g, dove[r][0] - 30 + (k % 3) * 30, dove[r][1] - (piano % 2) * 30, 0.07 + dim.y / 2 + int(piano / 2) * dim.y)
-			b.rotation_degrees.y = (k * 37) % 30 - 15
+	# cibo: le pedine originali, impilate per taglio, accanto al fuoco
+	var tagli := tagli_cibo(int(gg["cibo"]))
+	var col_i := -1
+	var prec := -1
+	var alto := 0
+	for v in tagli:
+		if v != prec or alto >= 5:
+			col_i += 1
+			alto = 0
+			prec = v
+		var t := gettone_cibo(v)
+		t.position = nel_lotto(g, MUCCHI["cibo"][0] + col_i * 95, MUCCHI["cibo"][1], 0.06 + alto * 0.1)
+		t.rotation_degrees.y = alto * 23
+		vn.add_child(t)
+		alto += 1
+	numero3d(str(int(gg["cibo"])), nel_lotto(g, MUCCHI["cibo"][0] - 85, MUCCHI["cibo"][1], 0.35), vn, 130, Color(0.8, 1.0, 0.6))
+	# risorse: mucchi grandi sulla terra battuta, ognuno con il suo numero davanti
+	for r in Dati.RIS:
+		var n := int(gg[r])
+		if n <= 0:
+			continue
+		for k in mini(n, 12):
+			var b := blocco_risorsa(r, SCALA_RIS)
+			var dim: Vector3 = b.get_meta("dim") * SCALA_RIS
+			var lato := (k % 2) - 0.5
+			var piano := int(k / 2)
+			var base := nel_lotto(g, MUCCHI[r][0], MUCCHI[r][1], 0.07 + dim.y / 2 + piano * dim.y)
+			if r == "p":
+				b.position = base + Vector3(lato * dim.x * 1.1, 0, (piano % 2) * 0.1)
+			else:
+				b.position = base + Vector3((piano % 2) * 0.06, 0, lato * dim.z * 1.25)
+				b.rotation_degrees.y = (k * 37) % 16 - 8
 			vn.add_child(b)
-	# attrezzi: schegge di selce in fila vicino ai massi, coricate se già usate; più chiare quelle da usare una volta
-	var tutti: Array = []
-	for k in gg["attrezzi"].size():
-		tutti.append([int(gg["attrezzi"][k]), (gg["usati"][k] if k < gg["usati"].size() else false), false])
-	for u in gg["unici"]:
-		tutti.append([int(u), false, true])
-	for k in tutti.size():
-		for j in int(tutti[k][0]):
-			var sasso := PrismMesh.new()
-			sasso.size = Vector3(0.15, 0.22, 0.1)
-			var col := Color(0.42, 0.42, 0.45) if tutti[k][1] else (Color(0.9, 0.8, 0.5) if tutti[k][2] else Color(0.74, 0.76, 0.8))
-			var sm := pezzo(sasso, mat(col), nel_lotto(g, 70 + j * 42, 470 + k * 55, 0.1 if tutti[k][1] else 0.17), vn)
-			sm.rotation_degrees = Vector3(0, 25, 90 if tutti[k][1] else 0)
-	# capanne costruite: nascono sulla terra in basso, una accanto all'altra
-	if not due_d:
-		for k in gg["edifici"].size():
-			var lunga: bool = k % 3 == 2
-			var perc := "res://assets/modelli/edificio.glb" if lunga else "res://assets/modelli/capanna.glb"
-			if not ResourceLoader.exists(perc):
-				continue
-			var m3: Node3D = load(perc).instantiate()
-			var sc := 0.36 if lunga else 0.33
-			m3.scale = Vector3(sc, sc, sc)
-			m3.rotation_degrees.y = 80.0 if lunga else float((k * 53) % 60)
-			m3.position = nel_lotto(g, 250 + (k % 6) * 150 + (int(k / 6) % 2) * 70, 560 + (int(k / 6) % 3) * 85, (0.556 if lunga else 0.872) * sc + 0.04)
-			vn.add_child(m3)
-	else:
-		for k in gg["edifici"].size():
-			var cil := CylinderMesh.new()
-			cil.top_radius = 0.26
-			cil.bottom_radius = 0.26
-			cil.height = 0.06
-			pezzo(cil, mat(Color(0.75, 0.55, 0.2)), nel_lotto(g, 250 + (k % 6) * 150, 560 + int(k / 6) * 85, 0.09), vn)
-	# carte Civiltà: una pila coperta in riva all'acqua
+		numero3d(str(n), nel_lotto(g, MUCCHI[r][0], MUCCHI[r][1] + 20, 0.55 + mini(int((mini(n, 12) + 1) / 2), 6) * float({"l": 0.07, "a": 0.08, "p": 0.11, "o": 0.08}[r]) * SCALA_RIS), vn, 130)
+	if int(gg["jolly"]) > 0:
+		numero3d("2 a scelta" if int(gg["jolly"]) == 1 else "2 a scelta x%d" % int(gg["jolly"]), nel_lotto(g, 760, 500, 0.25), vn, 70, Color(0.75, 1.0, 0.65))
+	# carte Civiltà: il mazzetto in alto a destra (toccandolo si aprono le carte)
 	var nc: int = gg["carte"].size()
+	_pos_mazzetto[g] = Vector3(0, -99, 0)
 	if nc > 0:
 		var bx := BoxMesh.new()
-		bx.size = Vector3(0.5, 0.02 * nc, 0.75)
-		var p := nel_lotto(g, 1080, 250, 0.06 + bx.size.y / 2)
+		bx.size = Vector3(0.9, 0.025 * nc, 1.35)
+		var p := nel_lotto(g, 1105, 125, 0.06 + bx.size.y / 2)
 		pezzo(bx, mat(Color(0.75, 0.6, 0.3)), p, vn)
 		var q := PlaneMesh.new()
-		q.size = Vector2(0.5, 0.75)
+		q.size = Vector2(0.9, 1.35)
 		pezzo(q, mat_tex("res://assets/img/carte/dorso.jpg"), p + Vector3(0, bx.size.y / 2 + 0.004, 0), vn)
+		numero3d(str(nc), p + Vector3(-0.72, 0.3, 0.3), vn, 120, Color(1.0, 0.9, 0.55))
+		_pos_mazzetto[g] = p
+	# attrezzi: tre caselle una sotto l'altra, sotto le carte; la pedina è scura se già usata in questo round
+	for k in 3:
+		var pc := nel_lotto(g, 1105, 330 + k * 112, 0.065)
+		var casella := BoxMesh.new()
+		casella.size = Vector3(0.7, 0.02, 0.7)
+		pezzo(casella, mat(Color(0.16, 0.1, 0.05)), pc, vn)
+		if k < gg["attrezzi"].size():
+			var usato: bool = gg["usati"][k] if k < gg["usati"].size() else false
+			_pedina_attrezzo(int(gg["attrezzi"][k]), usato, pc + Vector3(0, 0.05, 0), 0.62, vn)
+	for k in gg["unici"].size():
+		var pu := nel_lotto(g, 1000, 330 + k * 85, 0.1)
+		_pedina_attrezzo(int(gg["unici"][k]), false, pu, 0.46, vn)
+	# capanne costruite: nascono sulla terra in basso, grandi in proporzione agli omini
+	for k in gg["edifici"].size():
+		var lunga: bool = k % 3 == 2
+		var perc := "res://assets/modelli/edificio.glb" if lunga else "res://assets/modelli/capanna.glb"
+		if not ResourceLoader.exists(perc):
+			continue
+		var m3: Node3D = load(perc).instantiate()
+		var sc := 0.6
+		m3.scale = Vector3(sc, sc, sc)
+		m3.rotation_degrees.y = 80.0 if lunga else float((k * 53) % 60)
+		var riga := int(k / 6) % 2
+		m3.position = nel_lotto(g, 130 + (k % 6) * 150 + riga * 70 + int(k / 12) * 35, 630 + riga * 120, (0.556 if lunga else 0.872) * sc + 0.04)
+		vn.add_child(m3)
 	if primo:
 		# il capo ha il totem accanto al fuoco
 		var palo := CylinderMesh.new()
-		palo.top_radius = 0.06
-		palo.bottom_radius = 0.08
-		palo.height = 0.7
-		pezzo(palo, mat(Color(0.8, 0.42, 0.1)), nel_lotto(g, 385, 60, 0.4), vn)
+		palo.top_radius = 0.08
+		palo.bottom_radius = 0.1
+		palo.height = 1.0
+		pezzo(palo, mat(Color(0.8, 0.42, 0.1)), nel_lotto(g, 230, 60, 0.55), vn)
 		var testa := SphereMesh.new()
-		testa.radius = 0.13
-		testa.height = 0.26
-		pezzo(testa, mat(Color(0.85, 0.6, 0.15)), nel_lotto(g, 385, 60, 0.82), vn)
+		testa.radius = 0.18
+		testa.height = 0.36
+		pezzo(testa, mat(Color(0.85, 0.6, 0.15)), nel_lotto(g, 230, 60, 1.15), vn)
+
+func _pedina_attrezzo(v: int, usato: bool, pos: Vector3, lato: float, padre: Node) -> void:
+	var bx := BoxMesh.new()
+	bx.size = Vector3(lato, 0.08, lato)
+	pezzo(bx, mat(Color(0.3, 0.26, 0.2) if usato else Color(0.7, 0.42, 0.1)), pos, padre)
+	var q := PlaneMesh.new()
+	q.size = Vector2(lato, lato)
+	var m := mat_tex("res://assets/img/gettoni/attrezzo%d.jpg" % clampi(v, 1, 4))
+	if usato:
+		m.albedo_color = Color(0.4, 0.4, 0.4)
+	pezzo(q, m, pos + Vector3(0, 0.042, 0), padre).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+# ------------------------------------------------------------------ dadi e raccolto in 3D
+func pulisci_dadi() -> void:
+	if dadi_nodo != null and is_instance_valid(dadi_nodo):
+		for c in dadi_nodo.get_children():
+			c.queue_free()
+
+func _dado3d(v: int, lato := 0.55) -> Node3D:
+	var n := Node3D.new()
+	var bx := BoxMesh.new()
+	bx.size = Vector3(lato, lato, lato)
+	pezzo(bx, mat(Color(0.66, 0.62, 0.52), 0.8), Vector3.ZERO, n)
+	var punti := {1: [[0.5, 0.5]], 2: [[0.27, 0.27], [0.73, 0.73]], 3: [[0.25, 0.25], [0.5, 0.5], [0.75, 0.75]],
+		4: [[0.27, 0.27], [0.73, 0.27], [0.27, 0.73], [0.73, 0.73]], 5: [[0.25, 0.25], [0.75, 0.25], [0.5, 0.5], [0.25, 0.75], [0.75, 0.75]],
+		6: [[0.28, 0.22], [0.72, 0.22], [0.28, 0.5], [0.72, 0.5], [0.28, 0.78], [0.72, 0.78]]}
+	var nero := mat(Color(0.08, 0.05, 0.03))
+	for p in punti[clampi(v, 1, 6)]:
+		var c := CylinderMesh.new()
+		c.top_radius = lato * 0.085
+		c.bottom_radius = lato * 0.085
+		c.height = 0.012
+		c.radial_segments = 10
+		pezzo(c, nero, Vector3((p[0] - 0.5) * lato, lato / 2 + 0.004, (p[1] - 0.5) * lato), n)
+	return n
+
+## I dadi cadono nella zona del luogo e mostrano il tiro. Restituisce la durata.
+func tira_dadi(l: String, valori: Array) -> float:
+	if _tw_dadi != null and _tw_dadi.is_valid():
+		_tw_dadi.kill()
+	pulisci_dadi()
+	var c: Array = Dati.CENTRO[l] if Dati.CENTRO.has(l) else [1450, 990]
+	var n := valori.size()
+	var per_riga := mini(n, 5)
+	var x0: float = (c[0] - Dati.LARG / 2) * U - (per_riga - 1) * 0.35
+	var z0: float = (c[1] - Dati.ALT / 2) * U + 1.25
+	var alto := 0.0
+	for i in n:
+		alto = maxf(alto, suolo(x0 + (i % per_riga) * 0.7, z0 + int(i / per_riga) * 0.7))
+	for i in n:
+		var d := _dado3d(int(valori[i]))
+		var fine := Vector3(x0 + (i % per_riga) * 0.7, alto + 0.3, z0 + int(i / per_riga) * 0.7)
+		d.position = fine + Vector3(randf() - 0.5, 3.0 + randf(), randf() - 0.5)
+		d.rotation = Vector3(randf() * 6.0, randf() * 6.0, randf() * 6.0)
+		dadi_nodo.add_child(d)
+		var tw := d.create_tween().set_parallel(true)
+		tw.tween_property(d, "position", fine, 0.55 / velocita).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT).set_delay(i * 0.05)
+		tw.tween_property(d, "rotation", Vector3(0, (randf() - 0.5) * 0.5, 0), 0.5 / velocita).set_delay(i * 0.05)
+	_dadi_fine = Vector3(x0 + per_riga * 0.7 - 0.2, alto + 0.05, z0 + (int((n - 1) / per_riga)) * 0.35)
+	return 0.9 / velocita
+
+## Dopo il tiro: una freccia e le risorse guadagnate in 3D, che poi vanno al villaggio della tribù.
+func mostra_raccolto(g: int, ris: String, n: int) -> float:
+	if dadi_nodo == null or not is_instance_valid(dadi_nodo):
+		return 0.0
+	var ocra := mat(Color(0.95, 0.75, 0.2))
+	ocra.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var asta := BoxMesh.new()
+	asta.size = Vector3(0.6, 0.1, 0.2)
+	pezzo(asta, ocra, _dadi_fine + Vector3(0.45, 0.25, 0), dadi_nodo)
+	var punta := PrismMesh.new()
+	punta.size = Vector3(0.5, 0.4, 0.1)
+	var pn := pezzo(punta, ocra, _dadi_fine + Vector3(0.9, 0.25, 0), dadi_nodo)
+	pn.rotation_degrees = Vector3(90, 0, -90)
+	var pezzi: Array = []
+	if ris == "cibo":
+		for v in tagli_cibo(n):
+			pezzi.append(gettone_cibo(v, 0.33))
+	else:
+		for k in mini(n, 14):
+			pezzi.append(blocco_risorsa(ris, 3.0))
+	if pezzi.is_empty():
+		# niente: una croce rossa al posto delle risorse
+		var rosso := mat(Color(0.85, 0.15, 0.1))
+		for giro in [45.0, -45.0]:
+			var b := BoxMesh.new()
+			b.size = Vector3(0.7, 0.1, 0.14)
+			pezzo(b, rosso, _dadi_fine + Vector3(1.6, 0.25, 0), dadi_nodo).rotation_degrees.y = giro
+	var dest := Vector3.ZERO
+	if g < lotti.size():
+		dest = nel_lotto(g, MUCCHI[ris][0], MUCCHI[ris][1], 0.4)
+	for k in pezzi.size():
+		var nd: Node3D = pezzi[k]
+		nd.position = _dadi_fine + Vector3(1.55 + (k % 7) * 0.66, 0.0, int(k / 7) * 0.75)
+		nd.position.y = suolo(nd.position.x, nd.position.z) + (0.12 if ris == "cibo" else 0.32)
+		dadi_nodo.add_child(nd)
+		if not due_d and g < lotti.size():
+			var tw := nd.create_tween()
+			tw.tween_interval((1.5 + k * 0.04) / velocita)
+			tw.tween_property(nd, "position", Vector3(nd.position.x, 3.2, nd.position.z), 0.2 / velocita)
+			tw.tween_property(nd, "position", Vector3(dest.x, 3.2, dest.z), 0.5 / velocita).set_trans(Tween.TRANS_SINE)
+			tw.tween_property(nd, "position", dest, 0.2 / velocita)
+			tw.tween_callback(nd.queue_free)
+	if _tw_dadi != null and _tw_dadi.is_valid():
+		_tw_dadi.kill()
+	_tw_dadi = dadi_nodo.create_tween()
+	_tw_dadi.tween_interval(2.6 / velocita)
+	_tw_dadi.tween_callback(pulisci_dadi)
+	return 1.6 / velocita
 
 ## Una miniatura: il cavernicolo fatto con Meshy (riggato e animato) su una base del colore del giocatore.
 class Mini extends Node3D:
@@ -1062,6 +1300,7 @@ class Mini extends Node3D:
 		return dur
 
 	func _process(d: float) -> void:
+		visible = not (tavolo.due_d and dove == "" and t >= 1.0)     # in 2D chi è a casa sta sulla plancia a lato
 		rotation.y = lerp_angle(rotation.y, guarda, minf(1.0, d * 9.0))
 		if fine_lavoro > 0.0:
 			fine_lavoro -= d

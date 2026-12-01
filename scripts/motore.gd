@@ -457,6 +457,12 @@ func _risolvi(gi: int, l: String) -> void:
 		if automa(gi):
 			_prendi_edificio(gi, slot, int(S["automa_pv"]))
 			_ritorna(gi, l)
+		elif not (str(Dati.EDIFICI[id][2]) in ["var", "17"]) and not pagamenti_edificio(g, id).is_empty():
+			# costo fisso e risorse giuste: la capanna si prende senza chiedere niente
+			var p: String = pagamenti_edificio(g, id)[0]
+			_togli(g, p)
+			_prendi_edificio(gi, slot, Dati.punti_paga(conta(p)))
+			_ritorna(gi, l)
 		elif not pagamenti_edificio(g, id).is_empty() or int(g["jolly"]) > 0:
 			S["attesa"] = {"tipo": "edif", "g": gi, "l": l, "slot": slot, "id": id}
 		else:

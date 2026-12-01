@@ -51,6 +51,14 @@ r,g,b=a[...,0],a[...,1],a[...,2]
 acqua=((b>r*1.08)&(b>g*0.97)).astype(np.float32)
 acqua=np.asarray(Image.fromarray((acqua*255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(3))).astype(np.float32)/255
 h-=acqua*0.18*((xx*4>1600)&(yy*4<1000))
+# il sentiero giallo fra le due montagne: dall'argilla alla cava di pietra e giù fino al fiume, incassato fra le creste
+sent=strato(linea([(1600,335),(1700,355),(1800,385),(1870,420),(1905,480),(1935,545),(2000,590),(2080,625),(2140,660)],75),7)
+sent=np.clip(sent*1.6,0,1)
+h=h*(1-sent)+0.32*sent
+# il piazzale della cava (gli anelli) e quello dell'oro restano piani
+for pol,q in [([(1915,335),(2130,335),(2140,560),(1960,560)],0.5),([(1650,670),(1900,665),(1900,830),(1700,840),(1640,760)],0.42)]:
+    pz=np.clip(strato(poli(pol),6)*1.5,0,1)
+    h=h*(1-pz)+q*pz
 piatto=Image.new('L',(W,H),255);d=ImageDraw.Draw(piatto)
 def R(x0,y0,x1,y1): d.rectangle((x0/4,y0/4,x1/4,y1/4),fill=0)
 R(0,0,2296,104);R(0,1496,2296,1600);R(0,0,100,1600);R(2190,0,2296,1600)

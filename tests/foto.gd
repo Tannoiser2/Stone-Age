@@ -66,15 +66,35 @@ func _giro() -> void:
 	main.tavolo.incl = 0.5
 	main.tavolo._metti_camera()
 	await scatta("7_vicino", 10)
+	main.tavolo.margini = main._margini(true)
 	main.tavolo.imposta_2d(true)
 	main._ridisegna()
 	await scatta("9_due_d", 10)
+	main.tavolo.margini = main._margini(false)
 	main.tavolo.imposta_2d(false)
+	main._ridisegna()
+	main.tavolo.velocita = 1.0
+	main.tavolo.tira_dadi("foresta", [3, 5, 6, 2])
+	await scatta("9b_dadi", 50)
+	main.tavolo.mostra_raccolto(0, "l", 5)
+	main.tavolo.dist = 14.0
+	main.tavolo.bersaglio = Vector3(-2.5, 0, -2.5)
+	main.tavolo._metti_camera()
+	await scatta("9c_raccolto", 4)
+	main.tavolo.bersaglio = Vector3(7.5, 0, -2.8)
+	main.tavolo.dist = 12.0
+	main.tavolo._metti_camera()
+	await scatta("9d_sentiero", 4)
 	main.tavolo.vista_iniziale()
+	main.tavolo.pulisci_dadi()
 	_gioca(m, rng, func(): return m.S["attesa"]["tipo"] in ["carta", "edif"])
 	main.tavolo.aggiorna(m.S, false)
 	main._ridisegna()
 	await scatta("10_paga", 10)
+	_gioca(m, rng, func(): return m.S["attesa"]["tipo"] == "dado", 4000)
+	if m.S["attesa"]["tipo"] == "dado":
+		main._ridisegna()
+		await scatta("10b_dadi_carta", 10)
 	_gioca(m, rng, func(): return m.S["attesa"]["tipo"] == "attrezzi")
 	main._ridisegna()
 	await scatta("11_attrezzi", 10)
@@ -84,8 +104,8 @@ func _giro() -> void:
 	main.tavolo.aggiorna(m.S, false)
 	main._ridisegna()
 	UI.svuota(main.strato_dialogo)
-	main.tavolo.bersaglio = main.tavolo.lotti[0] + Vector3(0.0, 0, 2.2)
-	main.tavolo.dist = 14.0
+	main.tavolo.bersaglio = main.tavolo.lotti[3] + Vector3(0.0, 0, 0.3)
+	main.tavolo.dist = 13.0
 	main.tavolo.incl = 0.75
 	main.tavolo._metti_camera()
 	await scatta("12b_villaggi", 10)
