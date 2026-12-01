@@ -11,6 +11,8 @@ const GH := 201
 const PL := 5.6                 # villaggio del giocatore: larghezza e profondità
 const PP := 3.8
 const ALT_MINI := 0.82
+const GIRO_CASA_CAMPO := 74.0
+const GIRO_CASA_ATTREZZI := 99.0
 const CASA := [[300, 70], [350, 150], [430, 160], [470, 80], [250, 140], [520, 150], [560, 80], [300, 215], [400, 232], [500, 225]]
 const LAVORO := {"caccia": "lancia", "foresta": "taglia", "argilla": "raccogli", "cava": "martella", "fiume": "raccogli",
 	"attrezzi": "martella", "campo": "raccogli", "capanna": "esulta"}
@@ -38,6 +40,7 @@ var evidenziati: Array = []
 var S_n := 0
 var colori: Array = []
 var modello_base: PackedScene
+var modello_donna: PackedScene
 var mat_mini := {}
 var tocchi := {}
 var trascinato := 0.0
@@ -60,6 +63,7 @@ func _ready() -> void:
 	if quote.size() != GW * GH:
 		quote.resize(GW * GH)
 	modello_base = load("res://assets/modelli/cavernicolo.glb") if ResourceLoader.exists("res://assets/modelli/cavernicolo.glb") else null
+	modello_donna = load("res://assets/modelli/donna.glb") if ResourceLoader.exists("res://assets/modelli/donna.glb") else modello_base
 	_ambiente()
 	_terreno()
 	rilievi = Node3D.new()
@@ -256,22 +260,36 @@ func _capanna_tonda(px: float, py: float, raggio: float, padre: Node, col_tetto 
 	pezzo(porta, mat(Color(0.12, 0.08, 0.05)), Vector3(0, raggio * 0.28, raggio * 0.97), n)
 	return n
 
+## Mette un modello sul tabellone: centro (in unità della mappa), scala, giro attorno alla verticale.
+## raddrizza: giro interno che allinea il modello ai suoi assi veri (alcuni file sono girati dentro la loro scatola).
+func _modello(percorso: String, px: float, py: float, scala: Vector3, giro: float, raddrizza := 0.0) -> void:
+	if not ResourceLoader.exists(percorso):
+		return
+	var n: Node3D = load(percorso).instantiate()
+	var basso := 0.0
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		basso = minf(basso, mi.get_aabb().position.y)
+		var orig: Material = mi.mesh.surface_get_material(0)
+		if orig is StandardMaterial3D:
+			orig.roughness = 1.0
+			orig.metallic_specular = 0.0
+			orig.albedo_color = Color(0.8, 0.8, 0.8)      # un po' più scuri: la paglia chiara non deve bruciare
+	n.rotation_degrees.y = raddrizza
+	var perno := Node3D.new()
+	perno.add_child(n)
+	perno.scale = scala
+	perno.rotation_degrees.y = giro
+	perno.position = mondo(px, py, -basso * scala.y - 0.03)
+	rilievi.add_child(perno)
+
 func _capanne() -> void:
-	# le tre costruzioni del villaggio al centro del tabellone e i grandi simboli delle risorse
-	_capanna_tonda(905, 1030, 0.6, rilievi)
-	_capanna_tonda(1185, 700, 0.42, rilievi)
-	for casa in [[1275, 770, 1.6, 0.8, 22.0], [795, 835, 1.9, 0.85, 14.0]]:
-		var n := Node3D.new()
-		n.position = mondo(casa[0], casa[1])
-		n.rotation_degrees.y = casa[4]
-		rilievi.add_child(n)
-		var muro := BoxMesh.new()
-		muro.size = Vector3(casa[2], 0.4, casa[3])
-		pezzo(muro, mat(Color(0.40, 0.27, 0.14)), Vector3(0, 0.2, 0), n)
-		var tetto := PrismMesh.new()
-		tetto.size = Vector3(casa[3] * 1.25, 0.45, casa[2] * 1.08)
-		var t := pezzo(tetto, mat(Color(0.62, 0.44, 0.13), 1.0), Vector3(0, 0.62, 0), n)
-		t.rotation_degrees.y = 90
+	# i modelli coprono i disegni del villaggio, girati come nel disegno (che è in prospettiva obliqua):
+	# capanna dell'amore, capanna e casa del fabbricante di attrezzi, casa del contadino, campo di grano
+	_modello("res://assets/modelli/capanna.glb", 905, 1020, Vector3(0.93, 0.93, 0.93), 0.0)
+	_modello("res://assets/modelli/capanna.glb", 1192, 700, Vector3(0.66, 0.66, 0.66), 25.0)
+	_modello("res://assets/modelli/edificio.glb", 1294, 765, Vector3(0.88, 0.88, 0.92), GIRO_CASA_ATTREZZI, -5.2)
+	_modello("res://assets/modelli/edificio.glb", 800, 838, Vector3(1.0, 1.0, 1.15), GIRO_CASA_CAMPO, -5.2)
+	_modello("res://assets/modelli/campo.glb", 631, 972, Vector3(1.18, 1.0, 1.3), -22.0, -27.6)
 	var blocchi := [["l", 805, 240, Vector3(1.1, 0.26, 0.3), -22.0], ["a", 1390, 250, Vector3(1.0, 0.3, 0.5), -12.0], ["p", 1955, 240, Vector3(0.7, 0.6, 0.7), 20.0], ["o", 2060, 750, Vector3(1.0, 0.4, 0.5), 28.0]]
 	for b in blocchi:
 		var m := blocco_risorsa(str(b[0]), 1.0)
@@ -608,6 +626,7 @@ func _crea_mini(g: int) -> Mini:
 	var mn := Mini.new()
 	mn.g = g
 	mn.tavolo = self
+	mn.donna = e_donna(minis[g].size())
 	partita.add_child(mn)
 	mn.costruisci(colori[g])
 	mn.vista_2d(due_d)
@@ -625,6 +644,18 @@ func pos_casa(g: int, i: int) -> Vector3:
 	var zc := -1.0 if sul_lato <= 1 else (-4.4 if k == 0 else 2.2)
 	var x := Dati.LARG * U / 2 + 0.5 + (i % 2) * 0.6
 	return Vector3(-x if sx else x, 0.02, zc + (int(i / 2) - 2) * 0.62)
+
+## Ogni tribù comincia con 3 uomini e 2 donne; i nuovi nati si alternano.
+static func e_donna(i: int) -> bool:
+	return i in [3, 4, 6, 8]
+
+## Un lavoratore libero della tribù; per la capanna si chiede prima un uomo e poi una donna.
+func _libero(g: int, donna = null) -> Mini:
+	for passo in 2:
+		for mn in minis[g]:
+			if mn.dove == "" and (donna == null or passo == 1 or mn.donna == donna):
+				return mn
+	return null
 
 func pos_posto(l: String, k: int) -> Vector3:
 	var pp: Array = Dati.LUOGHI[l]["p"]
@@ -652,11 +683,7 @@ func sincronizza(S: Dictionary, anim: bool) -> float:
 			var voluti: int = S["occ"][l].count(g)
 			var qui: int = minis[g].filter(func(x): return x.dove == l).size()
 			while qui < voluti:
-				var libero: Mini = null
-				for mn in minis[g]:
-					if mn.dove == "":
-						libero = mn
-						break
+				var libero: Mini = _libero(g, (qui == 1) if l == "capanna" else null)
 				if libero == null:
 					break
 				var k: int = posti[l].find(null)
@@ -688,11 +715,7 @@ func riposiziona() -> void:
 func manda(g: int, l: String, n: int) -> float:
 	var dur := 0.0
 	for k in n:
-		var libero: Mini = null
-		for mn in minis[g]:
-			if mn.dove == "":
-				libero = mn
-				break
+		var libero: Mini = _libero(g, (k == 1) if l == "capanna" else null)
 		if libero == null:
 			break
 		var posto: int = posti[l].find(null)
@@ -797,6 +820,7 @@ func aggiorna(S: Dictionary, anim := true) -> float:
 ## Una miniatura: il cavernicolo fatto con Meshy (riggato e animato) su una base del colore del giocatore.
 class Mini extends Node3D:
 	var g := 0
+	var donna := false
 	var dove := ""
 	var slot := 0
 	var tavolo: Tavolo
@@ -824,8 +848,8 @@ class Mini extends Node3D:
 		base.position.y = 0.025
 		add_child(base)
 		if tavolo.modello_base != null:
-			modello = tavolo.modello_base.instantiate()
-			var sc := Tavolo.ALT_MINI / 1.7
+			modello = (tavolo.modello_donna if donna else tavolo.modello_base).instantiate()
+			var sc := Tavolo.ALT_MINI / 1.7 * (0.95 if donna else 1.0)
 			modello.scale = Vector3(sc, sc, sc)
 			modello.position.y = 0.05
 			add_child(modello)
@@ -834,7 +858,8 @@ class Mini extends Node3D:
 				if ap and ap.has_animation(nome):
 					ap.get_animation(nome).loop_mode = Animation.LOOP_LINEAR
 			# pelliccia e pelle tinte del colore della tribù
-			if not tavolo.mat_mini.has(g):
+			var chiave := g * 2 + int(donna)
+			if not tavolo.mat_mini.has(chiave):
 				for mi in modello.find_children("*", "MeshInstance3D", true, false):
 					var orig: Material = mi.mesh.surface_get_material(0)
 					if orig is StandardMaterial3D:
@@ -842,10 +867,10 @@ class Mini extends Node3D:
 						m.albedo_color = Color.WHITE.lerp(col, 0.42)
 						m.roughness = 1.0
 						m.metallic_specular = 0.0
-						tavolo.mat_mini[g] = m
+						tavolo.mat_mini[chiave] = m
 			for mi in modello.find_children("*", "MeshInstance3D", true, false):
-				if tavolo.mat_mini.has(g):
-					mi.material_override = tavolo.mat_mini[g]
+				if tavolo.mat_mini.has(chiave):
+					mi.material_override = tavolo.mat_mini[chiave]
 			var sk: Skeleton3D = modello.find_child("Skeleton3D", true, false)
 			if sk and sk.find_bone("RightHand") >= 0:
 				var ba := BoneAttachment3D.new()

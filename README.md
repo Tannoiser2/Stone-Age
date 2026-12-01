@@ -9,7 +9,8 @@ da 1 a 4 giocatori. Si gioca qui: https://tannoiser2.github.io/Stone-Age/
   carte verdi e moltiplicatori, spareggio.
 - **Tabellone 3D a diorama**: il disegno originale steso su un rilievo con montagne, colline, cascata e bosco; capanne del villaggio;
   ai lati dello schermo le plance originali dei giocatori (due a sinistra, due a destra) con lavoratori, cibo, risorse, attrezzi, capanne e carte.
-- **Miniature animate**: un cavernicolo modellato, riggato e animato con Meshy. Cammina fino al luogo scelto e lavora: lancia per la
+- **Miniature animate**: un cavernicolo e una donna (modello di Stefano) riggati e animati con Meshy; ogni tribù comincia con 3 uomini e 2 donne,
+  e alla capanna vanno un uomo e una donna. Capanna, edificio e campo di grano (modelli di Stefano) coprono i disegni del villaggio. Cammina fino al luogo scelto e lavora: lancia per la
   caccia, colpi d'ascia nella foresta, raccolta per argilla, oro e campo, martello per pietra e attrezzi.
 - **Mammut nel terreno di caccia**: pascolano, scappano quando arrivano i cacciatori e uno cade se la caccia dà cibo.
 - **Vista 2D**: lo stesso tavolo piatto e visto dall'alto, con le pedine a disco.

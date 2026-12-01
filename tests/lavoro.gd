@@ -21,19 +21,30 @@ func _giro() -> void:
 		await process_frame
 	main.partita_id += 1
 	var t: Tavolo = main.tavolo
-	t.manda(0, "foresta", 3)
-	t.manda(1, "caccia", 2)
+	await scatta("a_tutto", 20)
+	t.manda(0, "capanna", 2)
+	t.manda(0, "campo", 1)
+	t.manda(1, "attrezzi", 1)
+	t.manda(1, "fiume", 2)
+	t.manda(1, "cava", 2)
 	for lista in t.minis:
 		for mn in lista:
 			mn.t = 1.0
 			mn.position = mn.arrivo
-	t.dist = 7.5
-	t.incl = 0.4
-	t.bersaglio = t.mondo(400, 330) + Vector3(0, 0.4, 0)
+	t.dist = 11.0
+	t.incl = 0.9
+	t.bersaglio = t.mondo(960, 930) + Vector3(0, 0.3, 0)
 	t._metti_camera()
-	await scatta("mammut_0", 12)
-	t.lavora(1, "caccia")
-	await scatta("mammut_1", 14)
-	t.caccia_riuscita()
-	await scatta("mammut_2", 14)
+	await scatta("b_villaggio", 12)
+	t.dist = 5.0
+	t.incl = 0.4
+	t.bersaglio = t.mondo(945, 1120) + Vector3(0, 0.4, 0)
+	t._metti_camera()
+	t.lavora(0, "capanna")
+	await scatta("c_coppia", 10)
+	t.dist = 14.0
+	t.incl = 0.5
+	t.bersaglio = t.mondo(1900, 600) + Vector3(0, 0.6, 0)
+	t._metti_camera()
+	await scatta("d_montagne", 10)
 	quit()

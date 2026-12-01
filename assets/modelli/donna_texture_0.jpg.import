@@ -2,28 +2,31 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://jo64xb53sbck"
-path="res://.godot/imported/rilievo.png-1a7d1cada78459f240bd1e440dd96749.ctex"
+uid="uid://ir3hw4ew0euu"
+path="res://.godot/imported/donna_texture_0.jpg-e8097b03844056687fe7008159ab4af0.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "2104f385db8276f607229529c7142e52"
 }
 
 [deps]
 
-source_file="res://assets/img/rilievo.png"
-dest_files=["res://.godot/imported/rilievo.png-1a7d1cada78459f240bd1e440dd96749.ctex"]
+source_file="res://assets/modelli/donna_texture_0.jpg"
+dest_files=["res://.godot/imported/donna_texture_0.jpg-e8097b03844056687fe7008159ab4af0.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=0
 compress/high_quality=false
-compress/lossy_quality=0.85
+compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""
