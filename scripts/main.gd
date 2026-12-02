@@ -3,11 +3,12 @@ extends Control
 
 const CHIAVE := "stoneage_partita"
 const LARG_LATO := 388.0
-const ALT_SU := 196.0            # barra in alto: comandi, racconto con dadi e raccolto, scelte
-const ALT_GIU := 8.0
+const ALT_SU := 74.0             # barra in alto: round, fasi, carte rimaste, comandi
+const ALT_GIU := 176.0           # barra di stato in basso: racconto, tiro dei dadi, scelte
 const FASI := {"piazza": "1. Piazzare i lavoratori", "azioni": "2. Usare i lavoratori", "cibo": "3. Sfamare la tribù", "fine": "Fine"}
 const NOMI_BREVI := {"caccia": "Caccia", "foresta": "Foresta", "argilla": "Argilla", "cava": "Pietra", "fiume": "Oro", "attrezzi": "Attrezzi", "capanna": "Capanna", "campo": "Campo",
 	"carta0": "Carta da 1", "carta1": "Carta da 2", "carta2": "Carta da 3", "carta3": "Carta da 4", "edif0": "Tessera 1", "edif1": "Tessera 2", "edif2": "Tessera 3", "edif3": "Tessera 4"}
+const FASI_BREVI := {"piazza": "1. Piazzare", "azioni": "2. Usare", "cibo": "3. Sfamare", "fine": "Fine"}
 const PREMI_DADO := ["1 Legno", "1 Argilla", "1 Pietra", "1 Oro", "1 attrezzo", "+1 cibo a round"]
 
 var m: Motore = null
@@ -22,8 +23,7 @@ var box_dx: VBoxContainer
 var box_su: HBoxContainer
 var box_azioni: HBoxContainer
 var racc_dadi: UI.DadiRotolanti
-var tiro: PanelContainer              # il riquadro del tiro di dadi, in basso al centro
-var lab_tiro: Label
+var tiro: HBoxContainer                # il tiro di dadi nella barra di stato
 var racc_somma: Label
 var racc_freccia: Control
 var racc_ris: HBoxContainer
@@ -95,32 +95,62 @@ func _costruisci_gioco() -> void:
 	strato_gioco.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	strato_gioco.visible = false
 	add_child(strato_gioco)
-	# barra in alto, tre righe: comandi; racconto (cosa succede, dadi, freccia, raccolto); scelte del giocatore
+	# barra in alto: round, fasi di gioco, carte rimaste e comandi
 	var su := UI.pannello(UI.PANNELLO, UI.BORDO, 6)
 	su.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	su.offset_bottom = ALT_SU
 	strato_gioco.add_child(su)
+	box_su = UI.riga(12)
+	su.add_child(box_su)
+	# barra di stato in basso: racconto e tiro dei dadi sopra, scelte del giocatore sotto
+	var giu := UI.pannello(UI.PANNELLO, UI.BORDO, 6)
+	giu.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	giu.offset_top = -ALT_GIU
+	strato_gioco.add_child(giu)
 	var righe := UI.colonna(4)
-	su.add_child(righe)
-	box_su = UI.riga(10)
-	righe.add_child(box_su)
+	giu.add_child(righe)
 	var racconto := PanelContainer.new()
 	racconto.add_theme_stylebox_override("panel", UI.lastra(Color(0.80, 0.70, 0.52), Color(0.2, 0.12, 0.05), 6, 0.2))
-	racconto.custom_minimum_size.y = 62
+	racconto.custom_minimum_size.y = 84
 	racconto.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	righe.add_child(racconto)
 	var rr := UI.riga(14)
 	racconto.add_child(rr)
 	lab_avviso = UI.testo("", 30, Color(0.2, 0.11, 0.04), true)
-	lab_avviso.custom_minimum_size = Vector2(420, 40)
+	lab_avviso.custom_minimum_size = Vector2(400, 40)
 	lab_avviso.clip_text = true
 	lab_avviso.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rr.add_child(lab_avviso)
+	# il tiro: i dadi entrano da destra rotolando, poi il totale, la freccia e quello che si ottiene
+	tiro = UI.riga(10)
+	tiro.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tiro.size_flags_stretch_ratio = 1.6
+	tiro.visible = false
+	rr.add_child(tiro)
+	racc_dadi = UI.DadiRotolanti.new()
+	racc_dadi.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	racc_dadi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tiro.add_child(racc_dadi)
+	racc_somma = UI.testo("", 32, Color(0.2, 0.11, 0.04), true)
+	racc_somma.custom_minimum_size.x = 70
+	tiro.add_child(racc_somma)
+	racc_freccia = UI.Icona.new()
+	racc_freccia.tipo = "freccia"
+	racc_freccia.custom_minimum_size = Vector2(60, 44)
+	racc_freccia.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	racc_freccia.visible = false
+	tiro.add_child(racc_freccia)
+	racc_ris = UI.riga(3)
+	racc_ris.custom_minimum_size.x = 10
+	tiro.add_child(racc_ris)
+	var bordo := Control.new()
+	bordo.custom_minimum_size.x = 12
+	tiro.add_child(bordo)
 	var scelte_riga := UI.riga(14)
 	scelte_riga.custom_minimum_size.y = 60
 	righe.add_child(scelte_riga)
 	lab_messaggio = UI.testo("", 26, UI.OCRA, true)
-	lab_messaggio.custom_minimum_size = Vector2(640, 34)
+	lab_messaggio.custom_minimum_size = Vector2(560, 34)
 	lab_messaggio.clip_text = true
 	scelte_riga.add_child(lab_messaggio)
 	box_azioni = UI.riga(8)
@@ -146,58 +176,24 @@ func _costruisci_gioco() -> void:
 	scheda.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	scheda.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	scheda.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	scheda.offset_bottom = -16
+	scheda.offset_bottom = -ALT_GIU - 10
 	scheda.visible = false
 	strato_gioco.add_child(scheda)
-	# riquadro del tiro: i dadi entrano da destra rotolando, poi la freccia e quello che si ottiene
-	tiro = UI.pannello(UI.PANNELLO, UI.OCRA, 14)
-	tiro.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	tiro.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	tiro.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	tiro.offset_bottom = -16
-	tiro.custom_minimum_size.x = 1040
-	tiro.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tiro.visible = false
-	strato_gioco.add_child(tiro)
-	var tv := UI.colonna(4)
-	tiro.add_child(tv)
-	lab_tiro = UI.testo("", 28, UI.OCRA, true)
-	lab_tiro.custom_minimum_size = Vector2(600, 36)
-	tv.add_child(lab_tiro)
-	var tr := UI.riga(12)
-	tv.add_child(tr)
-	racc_dadi = UI.DadiRotolanti.new()
-	racc_dadi.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tr.add_child(racc_dadi)
-	racc_somma = UI.testo("", 34, UI.CREMA, true)
-	racc_somma.custom_minimum_size.x = 70
-	tr.add_child(racc_somma)
-	racc_freccia = UI.Icona.new()
-	racc_freccia.tipo = "freccia"
-	racc_freccia.custom_minimum_size = Vector2(70, 48)
-	racc_freccia.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	racc_freccia.visible = false
-	tr.add_child(racc_freccia)
-	racc_ris = UI.riga(3)
-	racc_ris.custom_minimum_size.x = 20
-	tr.add_child(racc_ris)
 
-## Il racconto nella barra in alto: cosa sta succedendo, a chiunque tocchi.
+## Il racconto nella barra di stato: cosa sta succedendo, a chiunque tocchi.
 func avviso(t: String, _sec := 1.6, _dadi: Array = []) -> void:
 	lab_avviso.text = t
 	tiro.visible = false
 
 ## Il riquadro del tiro: i dadi entrano da destra e rotolano verso sinistra; fermi, compare il totale.
-func mostra_tiro(titolo: String, dadi: Array, col: Color, somma := -1) -> float:
+func mostra_tiro(titolo: String, dadi: Array, _col := Color.WHITE, somma := -1) -> float:
 	lab_avviso.text = titolo
 	scheda.visible = false
 	tiro.visible = true
-	lab_tiro.text = titolo
-	lab_tiro.add_theme_color_override("font_color", col)
 	racc_freccia.visible = false
 	racc_somma.text = ""
 	UI.svuota(racc_ris)
-	racc_dadi.lancia(dadi, 58 if dadi.size() <= 7 else 46, 0.95 / (3.0 if veloce else 1.0))
+	racc_dadi.lancia(dadi, 50 if dadi.size() <= 7 else 40, 0.95 / (3.0 if veloce else 1.0))
 	var id := racc_dadi.get_instance_id()
 	var n_tiro := Time.get_ticks_msec()
 	racc_dadi.set_meta("tiro", n_tiro)
@@ -214,22 +210,22 @@ func racconta_raccolto(ris: String, n: int, somma: int, extra: int) -> void:
 	racc_somma.text = "= %d" % somma
 	UI.svuota(racc_ris)
 	if extra > 0:
-		lab_tiro.text += "  (+%d di attrezzi)" % extra
+		lab_avviso.text += " (+%d di attrezzi)" % extra
 	if n <= 0:
 		lab_avviso.text += ": niente"
-		racc_ris.add_child(UI.testo("niente", 30, Color(0.95, 0.5, 0.4), true))
+		racc_ris.add_child(UI.testo("niente", 30, Color(0.55, 0.12, 0.08), true))
 		return
 	lab_avviso.text += ": %d %s" % [n, Dati.NOME_RIS[ris]]
 	if ris == "cibo":
 		for v in Tavolo.tagli_cibo(n):
-			racc_ris.add_child(UI.immagine("res://assets/img/gettoni/cibo%d.png" % v, Vector2(54, 54)))
+			racc_ris.add_child(UI.immagine("res://assets/img/gettoni/cibo%d.png" % v, Vector2(50, 50)))
 	else:
 		for k in mini(n, 8):
 			var ic := UI.Icona.new()
 			ic.tipo = ris
-			ic.custom_minimum_size = Vector2(48, 48)
+			ic.custom_minimum_size = Vector2(44, 44)
 			racc_ris.add_child(ic)
-	racc_ris.add_child(UI.testo(" %d %s" % [n, Dati.NOME_RIS[ris]], 32, UI.CREMA, true))
+	racc_ris.add_child(UI.testo(" %d %s" % [n, Dati.NOME_RIS[ris]], 30, Color(0.2, 0.11, 0.04), true))
 
 func attendi(sec: float) -> void:
 	if sec > 0.01:
@@ -819,20 +815,28 @@ func _ridisegna() -> void:
 
 func _barra_su() -> void:
 	UI.svuota(box_su)
-	box_su.add_child(UI.testo(" Stone Age", 32, UI.OCRA, true))
-	var r := UI.testo("Round %d" % int(m.S["round"]), 26, UI.CREMA, true)
-	r.custom_minimum_size.x = 120
+	var largo := get_viewport_rect().size.x >= 1500
+	if largo:
+		box_su.add_child(UI.testo(" Stone Age", 34, UI.OCRA, true))
+	var r := UI.testo("Round %d" % int(m.S["round"]), 30, UI.CREMA, true)
+	r.custom_minimum_size.x = 130
 	r.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box_su.add_child(r)
 	for f in ["piazza", "azioni", "cibo"]:
 		var attiva: bool = m.S["fase"] == f
-		var p := UI.pannello(UI.OCRA if attiva else Color(0.3, 0.22, 0.14), UI.BORDO, 6)
+		var p := UI.pannello(UI.OCRA if attiva else Color(0.3, 0.22, 0.14), UI.BORDO, 8)
 		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var t := UI.testo(FASI[f], 21, UI.SCURO if attiva else UI.GRIGIO)
+		var t := UI.testo(FASI[f] if largo else FASI_BREVI[f], 27, UI.SCURO if attiva else UI.GRIGIO)
 		t.add_theme_font_override("font", UI.font_grassetto)
 		p.add_child(t)
 		box_su.add_child(p)
-	var carte := UI.gettone("carta", "%d nel mazzo" % m.S["mazzo"].size(), 20, 26)
+	var carte := UI.riga(6)
+	var ic := UI.Icona.new()
+	ic.tipo = "carta"
+	ic.custom_minimum_size = Vector2(36, 36)
+	carte.add_child(ic)
+	carte.add_child(UI.testo(str(m.S["mazzo"].size()), 40, UI.OCRA, true))
+	carte.add_child(UI.testo("carte\nrimaste" if not largo else "carte rimaste", 20 if not largo else 24, UI.CREMA, true))
 	box_su.add_child(carte)
 	var vuoto := Control.new()
 	vuoto.size_flags_horizontal = Control.SIZE_EXPAND_FILL

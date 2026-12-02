@@ -6,5 +6,5 @@ func _init() -> void:
 	main.veloce = true
 	main._avvia({"giocatori": [{"nome": "Rossi", "tipo": "ia", "col": 0}, {"nome": "Blu", "tipo": "ia", "col": 1}], "seme": 7, "primo": 0}, "locale")
 	await create_timer(50.0).timeout
-	print("round ", main.m.S["round"], " tiro visibile ", main.tiro.visible, " avviso: ", main.lab_avviso.text, " | ", main.lab_tiro.text)
+	print("round ", main.m.S["round"], " tiro visibile ", main.tiro.visible, " avviso: ", main.lab_avviso.text)
 	quit()

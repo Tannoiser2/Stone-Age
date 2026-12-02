@@ -839,7 +839,7 @@ func carta_piana(percorso: String, dim: Vector2, pos: Vector3) -> MeshInstance3D
 	return mi
 
 func aggiorna(S: Dictionary, anim := true) -> float:
-	# carte Civiltà sul tabellone: quelle rimaste scorrono verso destra, le nuove arrivano dal mazzo
+	# carte Civiltà sul tabellone: quelle rimaste scorrono verso destra, le nuove arrivano da fuori, a destra
 	for n in _carte_nodi:
 		n.queue_free()
 	_carte_nodi = []
@@ -873,14 +873,6 @@ func aggiorna(S: Dictionary, anim := true) -> float:
 			if is_instance_valid(_fila_nodi[id]):
 				_fila_nodi[id].queue_free()
 			_fila_nodi.erase(id)
-	# mazzo fuori dal tabellone, in alto a destra
-	var nm: int = S["mazzo"].size()
-	if nm > 0:
-		var bx := BoxMesh.new()
-		bx.size = Vector3(1.2, 0.02 * nm + 0.02, 1.8)
-		pm.y = bx.size.y / 2
-		_carte_nodi.append(pezzo(bx, mat(Color(0.75, 0.6, 0.3)), pm, partita))
-		_carte_nodi.append(carta_piana("res://assets/img/carte/dorso.jpg", Vector2(1.2, 1.8), pm + Vector3(0, bx.size.y / 2 + 0.005, 0)))
 	# pile delle capanne
 	for n in _pile_nodi:
 		n.queue_free()

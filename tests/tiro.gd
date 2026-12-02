@@ -51,4 +51,26 @@ func _giro() -> void:
 	await process_frame
 	await process_frame
 	await scatta("cibo")
+	var m: Motore = main.m
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	main.partita_id += 1
+	main.occupato = false
+	for k in 3000:
+		if m.S["attesa"] == null or m.S["attesa"]["tipo"] in ["carta", "edif", "fine"]:
+			break
+		m.fai(IA.scegli(m, rng))
+	m.ev.clear()
+	main.tavolo.aggiorna(m.S, false)
+	main.avviso("Blu: 1 a Carta da 2")
+	main._ridisegna()
+	for i in 10:
+		await process_frame
+	await scatta("paga")
+	main.m.S["attesa"] = {"tipo": "piazza", "g": 0}
+	main.luogo_scelto = "foresta"
+	main._ridisegna()
+	for i in 6:
+		await process_frame
+	await scatta("quanti")
 	quit()
