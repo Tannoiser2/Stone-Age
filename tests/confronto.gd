@@ -14,7 +14,7 @@ func _init() -> void:
 	var carte := [0.0, 0.0]
 	for p in quante:
 		var m := Motore.new()
-		m.nuova({"giocatori": [{"nome": "A"}, {"nome": "B"}, {"nome": "C"}, {"nome": "D"}], "seme": 5000 + p})
+		m.nuova({"giocatori": [{"nome": "A"}, {"nome": "B"}, {"nome": "C"}, {"nome": "D"}], "seme": int(OS.get_environment("SEME") if OS.get_environment("SEME") != "" else "5000") + p})
 		for g in m.S["G"]:
 			g["tipo"] = "ia"
 		var k := 0

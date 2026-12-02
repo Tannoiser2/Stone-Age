@@ -253,7 +253,7 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 					# le tessere a risorse libere rendono solo se pagate bene: meglio aspettare di avere pietra e oro
 					v = mx * 0.9 + 3.0 + fretta if (mx >= 12 or avanti < 4.0) else mx * 0.5
 		if l.begins_with("edif") and v > -99.0:
-			v += int(molt["costruttore"])      # ogni capanna vale anche per i costruttori
+			v += int(molt["costruttore"]) + 1.5      # ogni capanna vale anche per i costruttori
 		if l != "caccia" and not Dati.RACCOLTA.has(l):
 			# quanto farebbe comodo quel posto a un avversario: toglierglielo vale una parte del suo guadagno
 			var danno := _valore_per_avversari(m, gi, l, avanti)
@@ -397,5 +397,5 @@ static func _valore_carta(m: Motore, g: Dictionary, id: int, avanti := 5.0) -> f
 		for x in g["carte"]:
 			var cx: Dictionary = Dati.CARTE[int(x)]
 			if cx.has("m") and cx["m"][0] == mm[0]:
-				v += 1.2
+				v += 0.8
 	return v
