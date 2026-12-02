@@ -1455,6 +1455,13 @@ func _fine() -> void:
 		UI.svuota(strato_dialogo)
 		tavolo.fermo_camera = false
 		tavolo.vista_iniziale(), 300, 24, UI.CREMA))
+	r.add_child(UI.bottone("Salva la partita", func():
+		var nomi := []
+		for g in m.S["G"]:
+			nomi.append([g["nome"], g["tipo"]])
+		var j := JSON.stringify({"giocatori": nomi, "classifica": m.S["attesa"]["classifica"], "storia": m.S.get("storia", []), "fine": m.S})
+		var dove := rete.scarica("stone-age-partita-%s.json" % Time.get_datetime_string_from_system().replace(":", "-"), j)
+		avviso("Partita salvata" + (" in " + dove if dove != "" else ": la trovi tra i download")), 280, 24))
 	r.add_child(UI.bottone("Torna al menu", func(): rete.chiudi(); _menu(), 260, 24))
 	v.add_child(r)
 

@@ -8,6 +8,11 @@ extends RefCounted
 ## guarda anche gli altri: un posto che farebbe molto comodo a un avversario (soprattutto a chi è in testa) vale di più,
 ## fino a occuparlo solo per toglierglielo, e la pila di capanne che chiude la partita si svuota solo se si è davanti.
 
+## Regolazioni usate nei test per provare stili diversi (in partita restano a zero).
+static var PROVA_CAPANNE := 0.0
+static var PROVA_CARTE := 0.0
+static var PROVA_ATTREZZI := 0.0
+
 static func scegli(m: Motore, rng: RandomNumberGenerator) -> Dictionary:
 	var a: Dictionary = m.S["attesa"]
 	var gi := int(a.get("g", 0))
@@ -189,6 +194,11 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 		if g["messi"].has(luogo_di[k]):
 			manca[k] = 0
 	var molt: Dictionary = m.punteggio(gi)["molt"]
+	# gli attrezzi ancora da usare in questo round si sommano al tiro: con molti attrezzi si raccoglie molto di più
+	var attr_liberi := 0
+	for u in g["attrezzi"].size():
+		if u >= g["usati"].size() or not bool(g["usati"][u]):
+			attr_liberi += int(g["attrezzi"][u])
 	var val := {}
 	var singoli_buoni := 0
 	for x in az:
@@ -199,7 +209,7 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 		if l == "campo":
 			v = (1.7 * avanti if int(g["campo"]) < 8 else 1.0) + (int(molt["contadino"]) if int(g["campo"]) < 10 else 0)
 		elif l == "attrezzi":
-			v = (1.1 * avanti + 1.0 if m.somma_attrezzi(g) < 10 else 1.0) + (int(molt["attrezzi"]) if m.somma_attrezzi(g) < 12 else 0)
+			v = (1.1 * avanti + 1.0 if m.somma_attrezzi(g) < 10 else 1.0) + (int(molt["attrezzi"]) if m.somma_attrezzi(g) < 12 else 0) + PROVA_ATTREZZI * (1.0 if m.somma_attrezzi(g) < 12 else 0.0)
 		elif l == "capanna":
 			# nuovi lavoratori quando il cibo regge: prima un po' di campo, come consigliano i giocatori esperti
 			var regge: bool = int(g["cibo"]) + int(g["campo"]) * 2 >= int(g["lav"]) - 2 and (int(g["campo"]) >= 1 or int(g["cibo"]) >= 10)
@@ -207,7 +217,7 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 		elif l.begins_with("carta"):
 			var costo := int(l.substr(5)) + 1
 			var pagabile := libere_tot + in_raccolta + (lib - 1 - servono) * 0.9 >= costo
-			v = (_valore_carta(m, g, int(S["fila"][costo - 1]), avanti) - costo * _peso_risorsa(avanti)) if pagabile else -5.0
+			v = (_valore_carta(m, g, int(S["fila"][costo - 1]), avanti) - costo * _peso_risorsa(avanti) + PROVA_CARTE) if pagabile else -5.0
 		elif l.begins_with("edif"):
 			var slot := int(l.substr(4))
 			var fretta := 3.0 if avanti < 3.5 else 0.0          # verso la fine i punti sicuri valgono di più
@@ -221,7 +231,7 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 					var d := maxi(0, int(cf[k]) + int(ris[k]) - int(g[k]))
 					mancano += d
 					if d > 0:
-						lavoratori += ceil(d * float(Dati.VALORE[k]) / 3.5 + 1.0)
+						lavoratori += maxf(1.0, ceil((d * float(Dati.VALORE[k]) - attr_liberi * 0.7) / 3.5 + 1.0))
 						# il luogo deve essere ancora libero per me
 						var presente := false
 						for y in az:
@@ -230,7 +240,7 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 						if not presente and not g["messi"].has(luogo_di[k]):
 							raggiungibile = false
 						if g["messi"].has(luogo_di[k]):
-							lavoratori -= ceil(d * float(Dati.VALORE[k]) / 3.5 + 1.0)     # ci sono già andato
+							lavoratori -= maxf(1.0, ceil((d * float(Dati.VALORE[k]) - attr_liberi * 0.7) / 3.5 + 1.0))     # ci sono già andato
 				var punti := Dati.punti_paga(cf)
 				if S["pile"][slot].size() <= 2:
 					# questa pila sta per finire e chiude la partita: conviene solo a chi è davanti
@@ -242,7 +252,7 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 					fretta += 4.0 if miei >= altri else -4.0
 				if mancano == 0:
 					v = (punti - 3) * 1.0 + 5.0 + fretta
-				elif raggiungibile and mancano <= 2 and lavoratori + 1 <= lib - 1 - servono:
+				elif raggiungibile and mancano <= 2 + int(attr_liberi / 4) and lavoratori + 1 <= lib - 1 - servono:
 					v = (punti - 3) * 0.75 + 1.0 + fretta - lavoratori * 0.8
 			else:
 				var pg := m.pagamenti_edificio(g, int(S["pile"][slot].back()))
@@ -253,7 +263,7 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 					# le tessere a risorse libere rendono solo se pagate bene: meglio aspettare di avere pietra e oro
 					v = mx * 0.9 + 3.0 + fretta if (mx >= 12 or avanti < 4.0) else mx * 0.5
 		if l.begins_with("edif") and v > -99.0:
-			v += int(molt["costruttore"]) + 1.5      # ogni capanna vale anche per i costruttori
+			v += int(molt["costruttore"]) + 1.5 + PROVA_CAPANNE      # ogni capanna vale anche per i costruttori
 		if l != "caccia" and not Dati.RACCOLTA.has(l):
 			# quanto farebbe comodo quel posto a un avversario: toglierglielo vale una parte del suo guadagno
 			var danno := _valore_per_avversari(m, gi, l, avanti)
@@ -290,7 +300,7 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 				v += 0.5
 		else:
 			var r: String = Dati.LUOGHI[l]["ris"]
-			var resa := float(n * 3.5 / float(Dati.VALORE[r]))
+			var resa := float((n * 3.5 + attr_liberi * 0.6) / float(Dati.VALORE[r]))
 			var peso := {"l": 3.2, "a": 3.9, "p": 4.6, "o": 5.0}
 			v += resa * float(peso[r]) - (1.5 if n == 1 and int(Dati.VALORE[r]) >= 5 else 0.0)
 			if r == "l" and tot < 3:
@@ -299,7 +309,7 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 				v *= 0.6
 			# raccogliere quello che manca per una capanna prenotata viene prima di tutto
 			if int(manca[r]) > 0:
-				var giusti := int(ceil(int(manca[r]) * float(Dati.VALORE[r]) / 3.5 + 1.0))
+				var giusti := maxi(1, int(ceil((int(manca[r]) * float(Dati.VALORE[r]) - attr_liberi * 0.7) / 3.5 + 1.0)))
 				v += 14.0 - absf(n - giusti) * 3.0 if n >= giusti else 6.0 + n
 			var tenere := singoli_buoni + servono
 			if lib - n < tenere:
@@ -330,9 +340,18 @@ static func _valore_per_avversari(m: Motore, gi: int, l: String, avanti: float) 
 			continue
 		var v := 0.0
 		if l.begins_with("edif"):
-			var pg := m.pagamenti_edificio(o, int(S["pile"][int(l.substr(4))].back()))
+			var slot := int(l.substr(4))
+			var pg := m.pagamenti_edificio(o, int(S["pile"][slot].back()))
 			for p in pg:
 				v = maxf(v, float(Dati.punti_paga(Motore.conta(p)) - p.length()))
+			# chi è in testa di molto: anche se oggi non la può pagare, con i lavoratori liberi e gli attrezzi raccoglie quello che manca
+			var cf := _costo_pila(m, slot)
+			if v <= 0.0 and not cf.is_empty() and int(o["liberi"]) >= 3 and i == capo and pmax - int(m.punteggio(gi)["totale"]) >= 12:
+				var manca := 0
+				for k in cf:
+					manca += maxi(0, int(cf[k]) - int(o[k]))
+				if manca <= 1 + int(m.somma_attrezzi(o) / 5):
+					v = Dati.punti_paga(cf) * 0.6
 		elif l.begins_with("carta"):
 			var costo := int(l.substr(5)) + 1
 			if m.tot_ris(o) >= costo:
@@ -344,7 +363,7 @@ static func _valore_per_avversari(m: Motore, gi: int, l: String, avanti: float) 
 		elif l == "capanna":
 			v = 1.0 * avanti - 4.0 if int(o["liberi"]) >= 2 and int(o["lav"]) < 10 else 0.0
 		if i == capo:
-			v *= 1.35
+			v *= 1.35 + clampf((pmax - int(m.punteggio(gi)["totale"])) / 60.0, 0.0, 0.6)
 		best = maxf(best, v)
 	return best
 

@@ -276,6 +276,10 @@ func fai(m: Dictionary) -> bool:
 	var a: Dictionary = S["attesa"]
 	var gi := int(a.get("g", 0))
 	var g: Dictionary = S["G"][gi]
+	# storia della partita, per poterla rivedere e studiare
+	if not S.has("storia"):
+		S["storia"] = []
+	S["storia"].append([int(S["round"]), gi, str(a["tipo"]), m, [int(g["l"]), int(g["a"]), int(g["p"]), int(g["o"]), int(g["cibo"])]])
 	S["attesa"] = null
 	match str(m["t"]):
 		"piazza":

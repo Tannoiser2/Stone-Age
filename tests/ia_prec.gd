@@ -100,6 +100,11 @@ static func _paga_carta(m: Motore, g: Dictionary, az: Array) -> Dictionary:
 				for k in cf:
 					ris[k] += int(cf[k])
 					tengo[k] = int(tengo[k]) - int(cf[k])
+	var avanti: float = m.S["mazzo"].size() / 3.0 + 1.0
+	for p in m.S["pile"]:
+		avanti = minf(avanti, p.size() * 1.6 + 1.0)
+	var vale := _valore_carta(m, g, int(m.S["attesa"]["id"]), avanti)
+	var multa := 20.0 if vale < 12.0 else 2.0       # una carta da molti punti vale più della capanna
 	var best := {}
 	var bv := 9999.0
 	for x in az:
@@ -109,7 +114,7 @@ static func _paga_carta(m: Motore, g: Dictionary, az: Array) -> Dictionary:
 			for k in c:
 				var libere := int(g[k]) - int(ris[k])
 				if int(c[k]) > maxi(0, libere):
-					v += (int(c[k]) - maxi(0, libere)) * 20.0
+					v += (int(c[k]) - maxi(0, libere)) * multa
 			if v < bv:
 				bv = v
 				best = x
@@ -183,6 +188,7 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 	for k in manca:
 		if g["messi"].has(luogo_di[k]):
 			manca[k] = 0
+	var molt: Dictionary = m.punteggio(gi)["molt"]
 	var val := {}
 	var singoli_buoni := 0
 	for x in az:
@@ -191,17 +197,17 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 			continue
 		var v := -99.0
 		if l == "campo":
-			v = 1.7 * avanti if int(g["campo"]) < 8 else 1.0
+			v = (1.7 * avanti if int(g["campo"]) < 8 else 1.0) + (int(molt["contadino"]) if int(g["campo"]) < 10 else 0)
 		elif l == "attrezzi":
-			v = 1.1 * avanti + 1.0 if m.somma_attrezzi(g) < 10 else 1.0
+			v = (1.1 * avanti + 1.0 if m.somma_attrezzi(g) < 10 else 1.0) + (int(molt["attrezzi"]) if m.somma_attrezzi(g) < 12 else 0)
 		elif l == "capanna":
 			# nuovi lavoratori quando il cibo regge: prima un po' di campo, come consigliano i giocatori esperti
 			var regge: bool = int(g["cibo"]) + int(g["campo"]) * 2 >= int(g["lav"]) - 2 and (int(g["campo"]) >= 1 or int(g["cibo"]) >= 10)
-			v = 1.5 * avanti - 4.0 if regge else 0.5
+			v = (1.5 * avanti - 4.0 if regge else 0.5) + (int(molt["sciamano"]) if int(g["lav"]) < 10 and (regge or avanti < 3.0) else 0)
 		elif l.begins_with("carta"):
 			var costo := int(l.substr(5)) + 1
 			var pagabile := libere_tot + in_raccolta + (lib - 1 - servono) * 0.9 >= costo
-			v = (_valore_carta(m, g, int(S["fila"][costo - 1]), avanti) - costo * 2.6) if pagabile else -5.0
+			v = (_valore_carta(m, g, int(S["fila"][costo - 1]), avanti) - costo * _peso_risorsa(avanti)) if pagabile else -5.0
 		elif l.begins_with("edif"):
 			var slot := int(l.substr(4))
 			var fretta := 3.0 if avanti < 3.5 else 0.0          # verso la fine i punti sicuri valgono di più
@@ -246,6 +252,8 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 						mx = maxi(mx, Dati.punti_paga(Motore.conta(p)) - p.length())
 					# le tessere a risorse libere rendono solo se pagate bene: meglio aspettare di avere pietra e oro
 					v = mx * 0.9 + 3.0 + fretta if (mx >= 12 or avanti < 4.0) else mx * 0.5
+		if l.begins_with("edif") and v > -99.0:
+			v += int(molt["costruttore"]) + 1.5      # ogni capanna vale anche per i costruttori
 		if l != "caccia" and not Dati.RACCOLTA.has(l):
 			# quanto farebbe comodo quel posto a un avversario: toglierglielo vale una parte del suo guadagno
 			var danno := _valore_per_avversari(m, gi, l, avanti)
@@ -328,7 +336,7 @@ static func _valore_per_avversari(m: Motore, gi: int, l: String, avanti: float) 
 		elif l.begins_with("carta"):
 			var costo := int(l.substr(5)) + 1
 			if m.tot_ris(o) >= costo:
-				v = _valore_carta(m, o, int(S["fila"][costo - 1]), avanti) - costo * 2.6
+				v = _valore_carta(m, o, int(S["fila"][costo - 1]), avanti) - costo * _peso_risorsa(avanti)
 		elif l == "campo":
 			v = 1.2 * avanti if int(o["campo"]) < 8 else 0.0
 		elif l == "attrezzi":
@@ -339,6 +347,18 @@ static func _valore_per_avversari(m: Motore, gi: int, l: String, avanti: float) 
 			v *= 1.35
 		best = maxf(best, v)
 	return best
+
+## Quanto varranno a fine partita le quattro cose che i moltiplicatori contano: lavoratori, attrezzi, campo, capanne.
+static func _finale(m: Motore, g: Dictionary, avanti: float) -> Dictionary:
+	var r := maxf(0.0, avanti - 1.0)
+	return {"sciamano": minf(10.0, int(g["lav"]) + r * 0.35),
+		"attrezzi": minf(12.0, m.somma_attrezzi(g) + r * 0.6),
+		"contadino": minf(10.0, int(g["campo"]) + r * 0.4),
+		"costruttore": g["edifici"].size() + r * 0.75}
+
+## Quanto vale una risorsa spesa: a fine partita ogni risorsa vale un punto, all'inizio vale molto di più.
+static func _peso_risorsa(avanti: float) -> float:
+	return lerpf(1.2, 2.6, clampf((avanti - 1.0) / 2.0, 0.0, 1.0))
 
 static func _valore_carta(m: Motore, g: Dictionary, id: int, avanti := 5.0) -> float:
 	var c: Dictionary = Dati.CARTE[id]
@@ -371,7 +391,7 @@ static func _valore_carta(m: Motore, g: Dictionary, id: int, avanti := 5.0) -> f
 			v += (2 * doppie + 1) if int(ho[c["v"]]) == 1 else 0.0
 	else:
 		var mm: Array = c["m"]
-		var base := {"sciamano": int(g["lav"]) + 1, "attrezzi": m.somma_attrezzi(g) + 2, "contadino": int(g["campo"]) + 2, "costruttore": g["edifici"].size() + 2}
+		var base := _finale(m, g, avanti)
 		v += int(mm[1]) * float(base[mm[0]])
 		# chi ha già figure di quel tipo continuerà a far crescere quella cosa: specializzarsi rende
 		for x in g["carte"]:
