@@ -21,7 +21,10 @@ var box_dx: VBoxContainer
 
 var box_su: HBoxContainer
 var box_azioni: HBoxContainer
-var racc_dadi: UI.Dadi
+var racc_dadi: UI.DadiRotolanti
+var tiro: PanelContainer              # il riquadro del tiro di dadi, in basso al centro
+var lab_tiro: Label
+var racc_somma: Label
 var racc_freccia: Control
 var racc_ris: HBoxContainer
 var lab_messaggio: Label
@@ -113,17 +116,6 @@ func _costruisci_gioco() -> void:
 	lab_avviso.clip_text = true
 	lab_avviso.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rr.add_child(lab_avviso)
-	racc_dadi = UI.Dadi.new()
-	racc_dadi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	rr.add_child(racc_dadi)
-	racc_freccia = UI.Icona.new()
-	racc_freccia.tipo = "freccia"
-	racc_freccia.custom_minimum_size = Vector2(64, 44)
-	racc_freccia.visible = false
-	rr.add_child(racc_freccia)
-	racc_ris = UI.riga(3)
-	racc_ris.custom_minimum_size.x = 20
-	rr.add_child(racc_ris)
 	var scelte_riga := UI.riga(14)
 	scelte_riga.custom_minimum_size.y = 60
 	righe.add_child(scelte_riga)
@@ -157,36 +149,87 @@ func _costruisci_gioco() -> void:
 	scheda.offset_bottom = -16
 	scheda.visible = false
 	strato_gioco.add_child(scheda)
-
-## Il racconto nella barra in alto: cosa sta succedendo, a chiunque tocchi. Con i dadi mostra il tiro.
-func avviso(t: String, _sec := 1.6, dadi: Array = []) -> void:
-	lab_avviso.text = t
-	racc_dadi.visible = not dadi.is_empty()
-	racc_dadi.imposta(dadi, 44 if dadi.size() <= 8 else 34)
+	# riquadro del tiro: i dadi entrano da destra rotolando, poi la freccia e quello che si ottiene
+	tiro = UI.pannello(UI.PANNELLO, UI.OCRA, 14)
+	tiro.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	tiro.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	tiro.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	tiro.offset_bottom = -16
+	tiro.custom_minimum_size.x = 1040
+	tiro.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tiro.visible = false
+	strato_gioco.add_child(tiro)
+	var tv := UI.colonna(4)
+	tiro.add_child(tv)
+	lab_tiro = UI.testo("", 28, UI.OCRA, true)
+	lab_tiro.custom_minimum_size = Vector2(600, 36)
+	tv.add_child(lab_tiro)
+	var tr := UI.riga(12)
+	tv.add_child(tr)
+	racc_dadi = UI.DadiRotolanti.new()
+	racc_dadi.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tr.add_child(racc_dadi)
+	racc_somma = UI.testo("", 34, UI.CREMA, true)
+	racc_somma.custom_minimum_size.x = 70
+	tr.add_child(racc_somma)
+	racc_freccia = UI.Icona.new()
+	racc_freccia.tipo = "freccia"
+	racc_freccia.custom_minimum_size = Vector2(70, 48)
+	racc_freccia.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	racc_freccia.visible = false
+	tr.add_child(racc_freccia)
+	racc_ris = UI.riga(3)
+	racc_ris.custom_minimum_size.x = 20
+	tr.add_child(racc_ris)
+
+## Il racconto nella barra in alto: cosa sta succedendo, a chiunque tocchi.
+func avviso(t: String, _sec := 1.6, _dadi: Array = []) -> void:
+	lab_avviso.text = t
+	tiro.visible = false
+
+## Il riquadro del tiro: i dadi entrano da destra e rotolano verso sinistra; fermi, compare il totale.
+func mostra_tiro(titolo: String, dadi: Array, col: Color, somma := -1) -> float:
+	lab_avviso.text = titolo
+	scheda.visible = false
+	tiro.visible = true
+	lab_tiro.text = titolo
+	lab_tiro.add_theme_color_override("font_color", col)
+	racc_freccia.visible = false
+	racc_somma.text = ""
 	UI.svuota(racc_ris)
+	racc_dadi.lancia(dadi, 58 if dadi.size() <= 7 else 46, 0.95 / (3.0 if veloce else 1.0))
+	var id := racc_dadi.get_instance_id()
+	var n_tiro := Time.get_ticks_msec()
+	racc_dadi.set_meta("tiro", n_tiro)
+	if somma >= 0:
+		get_tree().create_timer(racc_dadi.tempo_totale()).timeout.connect(func():
+			if is_instance_id_valid(id) and racc_dadi.get_meta("tiro", 0) == n_tiro and tiro.visible:
+				racc_somma.text = "= %d" % somma)
+	return racc_dadi.tempo_totale()
 
 ## Dopo il tiro: la freccia e le risorse ottenute, una per una.
 func racconta_raccolto(ris: String, n: int, somma: int, extra: int) -> void:
+	tiro.visible = true
 	racc_freccia.visible = true
+	racc_somma.text = "= %d" % somma
 	UI.svuota(racc_ris)
 	if extra > 0:
-		lab_avviso.text += " (+%d di attrezzi)" % extra
+		lab_tiro.text += "  (+%d di attrezzi)" % extra
 	if n <= 0:
-		var niente := UI.testo("niente", 26, Color(0.55, 0.12, 0.08), true)
-		racc_ris.add_child(niente)
+		lab_avviso.text += ": niente"
+		racc_ris.add_child(UI.testo("niente", 30, Color(0.95, 0.5, 0.4), true))
 		return
+	lab_avviso.text += ": %d %s" % [n, Dati.NOME_RIS[ris]]
 	if ris == "cibo":
 		for v in Tavolo.tagli_cibo(n):
-			racc_ris.add_child(UI.immagine("res://assets/img/gettoni/cibo%d.png" % v, Vector2(46, 46)))
+			racc_ris.add_child(UI.immagine("res://assets/img/gettoni/cibo%d.png" % v, Vector2(54, 54)))
 	else:
-		for k in mini(n, 14):
+		for k in mini(n, 8):
 			var ic := UI.Icona.new()
 			ic.tipo = ris
-			ic.custom_minimum_size = Vector2(42, 42)
+			ic.custom_minimum_size = Vector2(48, 48)
 			racc_ris.add_child(ic)
-	var num := UI.testo(" %d %s" % [n, Dati.NOME_RIS[ris]], 28, Color(0.2, 0.11, 0.04), true)
-	racc_ris.add_child(num)
+	racc_ris.add_child(UI.testo(" %d %s" % [n, Dati.NOME_RIS[ris]], 32, UI.CREMA, true))
 
 func attendi(sec: float) -> void:
 	if sec > 0.01:
@@ -717,14 +760,15 @@ func _anima(eventi: Array) -> void:
 				var somma := 0
 				for x in e["d"]:
 					somma += int(x)
-				avviso("%s tira per %s: %d" % [nome, Dati.NOME_RIS[str(e["ris"])], somma], 1.4, e["d"])
-				await attendi(1.2)
+				var dur := mostra_tiro("%s tira per %s" % [nome, Dati.NOME_RIS[str(e["ris"])]], e["d"], Dati.COLORI[int(m.S["G"][gi]["col"])].lightened(0.45), somma)
+				await get_tree().create_timer(dur).timeout
+				await attendi(0.6)
 			"raccolto":
 				if str(e["ris"]) == "cibo" and int(e["n"]) > 0:
 					tavolo.caccia_riuscita()
 				racconta_raccolto(str(e["ris"]), int(e["n"]), int(e["somma"]), int(e["extra"]))
 				_pannelli()
-				await attendi(1.5)
+				await attendi(1.9)
 			"torna":
 				var d := tavolo.richiama(gi, str(e["l"]))
 				tavolo.aggiorna(m.S, true)
@@ -751,8 +795,9 @@ func _anima(eventi: Array) -> void:
 				avviso("%s: campo migliorato" % nome, 1.2)
 				await attendi(0.5)
 			"dadi_carta":
-				avviso("%s tira i dadi della carta: uno a testa" % nome, 1.6, e["d"])
-				await attendi(1.2)
+				var dur := mostra_tiro("%s tira i dadi della carta: uno a testa" % nome, e["d"], Dati.COLORI[int(m.S["G"][gi]["col"])].lightened(0.45))
+				await get_tree().create_timer(dur).timeout
+				await attendi(0.9)
 			"dado":
 				avviso("%s prende il dado %d: %s" % [nome, int(e["v"]), PREMI_DADO[int(e["v"]) - 1]], 1.5)
 				await attendi(0.9)
@@ -952,6 +997,8 @@ func _scelte() -> void:
 	UI.svuota(box_azioni)
 	scheda.visible = false
 	tavolo.evidenzia([])
+	if m == null or m.S["attesa"] == null or str(m.S["attesa"]["tipo"]) != "attrezzi":
+		tiro.visible = false
 	if m == null or m.S["attesa"] == null:
 		return
 	var att: Dictionary = m.S["attesa"]

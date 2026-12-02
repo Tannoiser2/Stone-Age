@@ -74,7 +74,8 @@ func _giro() -> void:
 	main.tavolo.imposta_2d(false)
 	main._ridisegna()
 	main.tavolo.velocita = 1.0
-	main.avviso("Rossi tira per Legno: 16", 1.0, [3, 5, 6, 2])
+	main.mostra_tiro("Rossi tira per Legno", [3, 5, 6, 2], Color(1, 0.7, 0.6), 16)
+	await create_timer(1.6).timeout
 	main.racconta_raccolto("l", 5, 16, 0)
 	await scatta("9c_raccolto", 6)
 	main.tavolo.pulisci_dadi()

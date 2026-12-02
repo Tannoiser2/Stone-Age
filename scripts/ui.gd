@@ -228,7 +228,7 @@ class Icona extends Control:
 				draw_style_box(UI.riquadro(Color(0.90, 0.72, 0.30), Color(0.45, 0.3, 0.1), 2, 4, 0), Rect2(o + Vector2(s * 0.2, s * 0.06), Vector2(s * 0.6, s * 0.88)))
 				draw_rect(Rect2(o + Vector2(s * 0.3, s * 0.18), Vector2(s * 0.4, s * 0.3)), Color(0.55, 0.75, 0.9))
 			"freccia":
-				var ocra := Color(0.55, 0.25, 0.06)
+				var ocra := Color(0.93, 0.70, 0.25)
 				draw_rect(Rect2(Vector2(size.x * 0.05, size.y * 0.38), Vector2(size.x * 0.55, size.y * 0.24)), ocra)
 				draw_colored_polygon(PackedVector2Array([Vector2(size.x * 0.55, size.y * 0.12), Vector2(size.x * 0.97, size.y * 0.5), Vector2(size.x * 0.55, size.y * 0.88)]), ocra)
 			"capanna":
@@ -270,6 +270,64 @@ class Dadi extends Control:
 			draw_style_box(UI.riquadro(Color(0.97, 0.94, 0.84), Color(0.3, 0.2, 0.1), 2, int(lato * 0.18), 0), r)
 			for p in punti[int(valori[i])]:
 				draw_circle(r.position + Vector2(p[0], p[1]) * lato, lato * 0.09, Color(0.12, 0.08, 0.05))
+
+
+## Dadi che entrano da destra rotolando e si fermano in fila a sinistra.
+class DadiRotolanti extends Control:
+	signal fermi
+	var valori: Array = []
+	var lato := 56.0
+	var durata := 0.9
+	var t := 0.0
+	const SCARTO := 0.08
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		clip_contents = true
+		set_process(false)
+
+	func lancia(v: Array, l := 56.0, dur := 0.9) -> void:
+		valori = v
+		lato = l
+		durata = maxf(0.05, dur)
+		t = 0.0
+		custom_minimum_size = Vector2(maxf(1, v.size()) * (l + 10) + l * 0.4, l * 1.5)
+		set_process(not v.is_empty())
+		queue_redraw()
+
+	func tempo_totale() -> float:
+		return durata + SCARTO * maxf(0, valori.size() - 1)
+
+	func _process(delta: float) -> void:
+		t += delta
+		queue_redraw()
+		if t >= tempo_totale():
+			set_process(false)
+			fermi.emit()
+
+	func _draw() -> void:
+		var punti := {1: [[0.5, 0.5]], 2: [[0.28, 0.28], [0.72, 0.72]], 3: [[0.26, 0.26], [0.5, 0.5], [0.74, 0.74]],
+			4: [[0.28, 0.28], [0.72, 0.28], [0.28, 0.72], [0.72, 0.72]], 5: [[0.26, 0.26], [0.74, 0.26], [0.5, 0.5], [0.26, 0.74], [0.74, 0.74]],
+			6: [[0.28, 0.24], [0.72, 0.24], [0.28, 0.5], [0.72, 0.5], [0.28, 0.76], [0.72, 0.76]]}
+		var sb := UI.riquadro(Color(0.97, 0.94, 0.84), Color(0.3, 0.2, 0.1), 2, int(lato * 0.18), 0)
+		for i in valori.size():
+			var ti := clampf((t - i * SCARTO) / durata, 0.0, 1.0)
+			if ti <= 0.0:
+				continue
+			var e := 1.0 - pow(1.0 - ti, 3.0)
+			var x_fin := lato * 0.7 + i * (lato + 10)
+			var x_ini := size.x + lato
+			var x := lerpf(x_ini, x_fin, e)
+			var salto := absf(sin(ti * PI * 3.0)) * (1.0 - ti) * lato * 0.3
+			var rot := -(x - x_fin) / (lato * 0.5)
+			var faccia := int(valori[i])
+			if ti < 0.8:
+				faccia = 1 + (int(t * 16.0) + i * 5) % 6
+			draw_set_transform(Vector2(x, lato * 0.9 - salto), rot, Vector2.ONE)
+			draw_style_box(sb, Rect2(Vector2(-lato / 2, -lato / 2), Vector2(lato, lato)))
+			for p in punti[faccia]:
+				draw_circle(Vector2(p[0] - 0.5, p[1] - 0.5) * lato, lato * 0.09, Color(0.12, 0.08, 0.05))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 ## Codice QR disegnato da una stringa di 0 e 1.
