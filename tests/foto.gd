@@ -74,19 +74,9 @@ func _giro() -> void:
 	main.tavolo.imposta_2d(false)
 	main._ridisegna()
 	main.tavolo.velocita = 1.0
-	main.tavolo.manda(0, "edif1", 1)
-	main.tavolo.tira_dadi("foresta", [3, 5, 6, 2])
-	await scatta("9b_dadi", 50)
-	main.tavolo.mostra_raccolto(0, "l", 5)
-	main.tavolo.dist = 17.0
-	main.tavolo.bersaglio = Vector3(-3.0, 0, 0.5)
-	main.tavolo._metti_camera()
-	await scatta("9c_raccolto", 4)
-	main.tavolo.bersaglio = Vector3(7.5, 0, -2.8)
-	main.tavolo.dist = 12.0
-	main.tavolo._metti_camera()
-	await scatta("9d_sentiero", 4)
-	main.tavolo.vista_iniziale()
+	main.avviso("Rossi tira per Legno: 16", 1.0, [3, 5, 6, 2])
+	main.racconta_raccolto("l", 5, 16, 0)
+	await scatta("9c_raccolto", 6)
 	main.tavolo.pulisci_dadi()
 	_gioca(m, rng, func(): return m.S["attesa"]["tipo"] in ["carta", "edif"])
 	main.tavolo.aggiorna(m.S, false)

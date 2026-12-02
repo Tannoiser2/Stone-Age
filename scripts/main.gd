@@ -3,8 +3,8 @@ extends Control
 
 const CHIAVE := "stoneage_partita"
 const LARG_LATO := 388.0
-const ALT_SU := 62.0
-const ALT_GIU := 176.0
+const ALT_SU := 196.0            # barra in alto: comandi, racconto con dadi e raccolto, scelte
+const ALT_GIU := 8.0
 const FASI := {"piazza": "1. Piazzare i lavoratori", "azioni": "2. Usare i lavoratori", "cibo": "3. Sfamare la tribù", "fine": "Fine"}
 const NOMI_BREVI := {"caccia": "Caccia", "foresta": "Foresta", "argilla": "Argilla", "cava": "Pietra", "fiume": "Oro", "attrezzi": "Attrezzi", "capanna": "Capanna", "campo": "Campo",
 	"carta0": "Carta da 1", "carta1": "Carta da 2", "carta2": "Carta da 3", "carta3": "Carta da 4", "edif0": "Tessera 1", "edif1": "Tessera 2", "edif2": "Tessera 3", "edif3": "Tessera 4"}
@@ -21,12 +21,12 @@ var box_dx: VBoxContainer
 
 var box_su: HBoxContainer
 var box_azioni: HBoxContainer
-var box_diario: VBoxContainer
+var racc_dadi: UI.Dadi
+var racc_freccia: Control
+var racc_ris: HBoxContainer
 var lab_messaggio: Label
 var lab_avviso: Label
-var pan_avviso: PanelContainer
 var scheda: PanelContainer            # carta o tessera da pagare, sopra la barra in basso
-var dadi_vista: UI.Dadi
 var modo := "locale"                  # locale | tv | ospite
 var remoti := {}                      # posto -> uid
 var lobby := {}                       # uid -> nome
@@ -83,8 +83,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		tavolo.ingresso(e)
 
 func _process(_d: float) -> void:
-	if pan_avviso.visible and Time.get_ticks_msec() / 1000.0 > avviso_fino:
-		pan_avviso.visible = false
+	pass
 
 # ================================================================== struttura
 func _costruisci_gioco() -> void:
@@ -93,13 +92,48 @@ func _costruisci_gioco() -> void:
 	strato_gioco.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	strato_gioco.visible = false
 	add_child(strato_gioco)
-	# barra in alto: round, fasi, pulsanti
+	# barra in alto, tre righe: comandi; racconto (cosa succede, dadi, freccia, raccolto); scelte del giocatore
 	var su := UI.pannello(UI.PANNELLO, UI.BORDO, 6)
 	su.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	su.offset_bottom = ALT_SU
 	strato_gioco.add_child(su)
+	var righe := UI.colonna(4)
+	su.add_child(righe)
 	box_su = UI.riga(10)
-	su.add_child(box_su)
+	righe.add_child(box_su)
+	var racconto := PanelContainer.new()
+	racconto.add_theme_stylebox_override("panel", UI.lastra(Color(0.80, 0.70, 0.52), Color(0.2, 0.12, 0.05), 6, 0.2))
+	racconto.custom_minimum_size.y = 62
+	racconto.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	righe.add_child(racconto)
+	var rr := UI.riga(14)
+	racconto.add_child(rr)
+	lab_avviso = UI.testo("", 30, Color(0.2, 0.11, 0.04), true)
+	lab_avviso.custom_minimum_size = Vector2(420, 40)
+	lab_avviso.clip_text = true
+	lab_avviso.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rr.add_child(lab_avviso)
+	racc_dadi = UI.Dadi.new()
+	racc_dadi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rr.add_child(racc_dadi)
+	racc_freccia = UI.Icona.new()
+	racc_freccia.tipo = "freccia"
+	racc_freccia.custom_minimum_size = Vector2(64, 44)
+	racc_freccia.visible = false
+	rr.add_child(racc_freccia)
+	racc_ris = UI.riga(3)
+	racc_ris.custom_minimum_size.x = 20
+	rr.add_child(racc_ris)
+	var scelte_riga := UI.riga(14)
+	scelte_riga.custom_minimum_size.y = 60
+	righe.add_child(scelte_riga)
+	lab_messaggio = UI.testo("", 26, UI.OCRA, true)
+	lab_messaggio.custom_minimum_size = Vector2(640, 34)
+	lab_messaggio.clip_text = true
+	scelte_riga.add_child(lab_messaggio)
+	box_azioni = UI.riga(8)
+	box_azioni.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scelte_riga.add_child(box_azioni)
 	# le plance dei giocatori ai lati del tabellone: due a sinistra, due a destra
 	box_sx = UI.colonna(8)
 	box_dx = UI.colonna(8)
@@ -115,62 +149,44 @@ func _costruisci_gioco() -> void:
 			b.offset_right = -6
 			b.offset_left = -LARG_LATO
 		strato_gioco.add_child(b)
-	# barra in basso: messaggio, scelte, diario
-	var giu := UI.pannello(UI.PANNELLO, UI.BORDO, 10)
-	giu.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	giu.offset_left = 6
-	giu.offset_right = -6
-	giu.offset_bottom = -6
-	giu.offset_top = -ALT_GIU
-	strato_gioco.add_child(giu)
-	var r := UI.riga(16)
-	giu.add_child(r)
-	var c := UI.colonna(6)
-	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	r.add_child(c)
-	lab_messaggio = UI.testo("", 26, UI.OCRA, true)
-	lab_messaggio.custom_minimum_size = Vector2(500, 34)
-	lab_messaggio.clip_text = true
-	lab_messaggio.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	c.add_child(lab_messaggio)
-	box_azioni = UI.riga(8)
-	box_azioni.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	c.add_child(box_azioni)
-	box_diario = UI.colonna(1)
-	box_diario.custom_minimum_size = Vector2(470, 100)
-	r.add_child(box_diario)
-	# avviso al centro in alto
-	pan_avviso = UI.pannello(Color(0.12, 0.08, 0.05, 0.92), UI.OCRA, 12)
-	pan_avviso.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	pan_avviso.offset_top = ALT_SU + 14
-	pan_avviso.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	pan_avviso.visible = false
-	pan_avviso.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	strato_gioco.add_child(pan_avviso)
-	var ra := UI.riga(14)
-	pan_avviso.add_child(ra)
-	lab_avviso = UI.testo("", 28, UI.CREMA, true)
-	lab_avviso.custom_minimum_size = Vector2(300, 36)
-	lab_avviso.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ra.add_child(lab_avviso)
-	dadi_vista = UI.Dadi.new()
-	ra.add_child(dadi_vista)
 	# scheda della carta o della tessera
 	scheda = UI.pannello(UI.PANNELLO, UI.OCRA, 14)
 	scheda.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	scheda.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	scheda.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	scheda.offset_bottom = -ALT_GIU - 12
+	scheda.offset_bottom = -16
 	scheda.visible = false
 	strato_gioco.add_child(scheda)
 
-func avviso(t: String, sec := 1.6, dadi: Array = []) -> void:
+## Il racconto nella barra in alto: cosa sta succedendo, a chiunque tocchi. Con i dadi mostra il tiro.
+func avviso(t: String, _sec := 1.6, dadi: Array = []) -> void:
 	lab_avviso.text = t
-	dadi_vista.visible = not dadi.is_empty()
-	dadi_vista.imposta(dadi, 44)
-	pan_avviso.visible = true
-	pan_avviso.reset_size()
-	avviso_fino = Time.get_ticks_msec() / 1000.0 + sec / (3.0 if veloce else 1.0) + 0.3
+	racc_dadi.visible = not dadi.is_empty()
+	racc_dadi.imposta(dadi, 44 if dadi.size() <= 8 else 34)
+	racc_freccia.visible = false
+	UI.svuota(racc_ris)
+
+## Dopo il tiro: la freccia e le risorse ottenute, una per una.
+func racconta_raccolto(ris: String, n: int, somma: int, extra: int) -> void:
+	racc_freccia.visible = true
+	UI.svuota(racc_ris)
+	if extra > 0:
+		lab_avviso.text += " (+%d di attrezzi)" % extra
+	if n <= 0:
+		var niente := UI.testo("niente", 26, Color(0.55, 0.12, 0.08), true)
+		racc_ris.add_child(niente)
+		return
+	if ris == "cibo":
+		for v in Tavolo.tagli_cibo(n):
+			racc_ris.add_child(UI.immagine("res://assets/img/gettoni/cibo%d.png" % v, Vector2(46, 46)))
+	else:
+		for k in mini(n, 14):
+			var ic := UI.Icona.new()
+			ic.tipo = ris
+			ic.custom_minimum_size = Vector2(42, 42)
+			racc_ris.add_child(ic)
+	var num := UI.testo(" %d %s" % [n, Dati.NOME_RIS[ris]], 28, Color(0.2, 0.11, 0.04), true)
+	racc_ris.add_child(num)
 
 func attendi(sec: float) -> void:
 	if sec > 0.01:
@@ -701,13 +717,12 @@ func _anima(eventi: Array) -> void:
 				var somma := 0
 				for x in e["d"]:
 					somma += int(x)
-				tavolo.tira_dadi(str(e["l"]), e["d"])
-				avviso("%s tira per %s" % [nome, Dati.NOME_RIS[str(e["ris"])]], 1.4)
+				avviso("%s tira per %s: %d" % [nome, Dati.NOME_RIS[str(e["ris"])], somma], 1.4, e["d"])
 				await attendi(1.2)
 			"raccolto":
 				if str(e["ris"]) == "cibo" and int(e["n"]) > 0:
 					tavolo.caccia_riuscita()
-				tavolo.mostra_raccolto(gi, str(e["ris"]), int(e["n"]))
+				racconta_raccolto(str(e["ris"]), int(e["n"]), int(e["somma"]), int(e["extra"]))
 				_pannelli()
 				await attendi(1.5)
 			"torna":
@@ -736,8 +751,7 @@ func _anima(eventi: Array) -> void:
 				avviso("%s: campo migliorato" % nome, 1.2)
 				await attendi(0.5)
 			"dadi_carta":
-				tavolo.tira_dadi("carta", e["d"])
-				avviso("%s tira i dadi della carta: uno a testa" % nome, 1.6)
+				avviso("%s tira i dadi della carta: uno a testa" % nome, 1.6, e["d"])
 				await attendi(1.2)
 			"dado":
 				avviso("%s prende il dado %d: %s" % [nome, int(e["v"]), PREMI_DADO[int(e["v"]) - 1]], 1.5)
@@ -756,7 +770,6 @@ func _ridisegna() -> void:
 		return
 	_barra_su()
 	_pannelli()
-	_diario()
 	_scelte()
 
 func _barra_su() -> void:
@@ -921,15 +934,6 @@ class Plancia extends Control:
 			_numero(o + Vector2(785, 95) * k, str(nc), px)
 		if int(g["jolly"]) > 0:
 			_numero(o + Vector2(785, 215) * k, "2 a scelta", int(px * 0.6), Color(0.7, 1, 0.6))
-
-func _diario() -> void:
-	UI.svuota(box_diario)
-	var log: Array = m.S["log"]
-	for k in range(maxi(0, log.size() - 5), log.size()):
-		var l := UI.testo(str(log[k]), 17, UI.CREMA if k == log.size() - 1 else UI.GRIGIO)
-		l.custom_minimum_size.x = 460
-		l.clip_text = true
-		box_diario.add_child(l)
 
 func _titolo(att: Dictionary) -> String:
 	var gi := int(att.get("g", 0))

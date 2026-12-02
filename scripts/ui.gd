@@ -42,6 +42,49 @@ static func riquadro(col: Color, bordo := Color(0, 0, 0, 0), spess := 0, raggio 
 	s.set_content_margin_all(margine)
 	return s
 
+## Una lastra a tema preistorico: pietra o pelle conciata con i bordi irregolari, la grana e il contorno scuro inciso.
+## È una texture generata una volta sola e usata come riquadro a nove pezzi.
+static var _lastre := {}
+
+static func lastra(col: Color, bordo: Color, margine := 10, grana := 0.16) -> StyleBoxTexture:
+	var chiave := "%s_%s_%d_%.2f" % [col.to_html(), bordo.to_html(), margine, grana]
+	if not _lastre.has(chiave):
+		var lato := 96
+		var raggio := 20.0
+		var rumore := FastNoiseLite.new()
+		rumore.seed = hash(chiave) % 1000
+		rumore.frequency = 0.07
+		var fine := FastNoiseLite.new()
+		fine.seed = 7
+		fine.frequency = 0.45
+		var im := Image.create(lato, lato, false, Image.FORMAT_RGBA8)
+		for y in lato:
+			for x in lato:
+				# distanza dal bordo di un rettangolo arrotondato, mosso dal rumore: il contorno viene scheggiato
+				var qx := absf(x + 0.5 - lato / 2.0) - (lato / 2.0 - raggio - 3.0)
+				var qy := absf(y + 0.5 - lato / 2.0) - (lato / 2.0 - raggio - 3.0)
+				var d := Vector2(maxf(qx, 0.0), maxf(qy, 0.0)).length() + minf(maxf(qx, qy), 0.0) - raggio
+				d += rumore.get_noise_2d(x * 2.0, y * 2.0) * 2.2
+				var n := rumore.get_noise_2d(x, y) * grana + fine.get_noise_2d(x, y) * grana * 0.45
+				var c := col
+				c.r = clampf(c.r * (1.0 + n), 0, 1)
+				c.g = clampf(c.g * (1.0 + n), 0, 1)
+				c.b = clampf(c.b * (1.0 + n * 0.8), 0, 1)
+				# luce in alto, ombra in basso: la lastra ha spessore
+				c = c.lightened(0.10 * clampf(1.0 - y / 26.0, 0, 1)).darkened(0.16 * clampf((y - lato + 26.0) / 26.0, 0, 1))
+				if d > -4.5:
+					c = c.lerp(bordo, clampf((d + 4.5) / 2.5, 0, 1))
+				c.a = col.a * clampf(-d, 0, 1) if d > -1.0 else col.a
+				if d > -4.5:
+					c.a = clampf(-d, 0, 1) * maxf(col.a, 0.95)
+				im.set_pixel(x, y, c)
+		var sb := StyleBoxTexture.new()
+		sb.texture = ImageTexture.create_from_image(im)
+		sb.set_texture_margin_all(30)
+		sb.set_content_margin_all(margine)
+		_lastre[chiave] = sb
+	return _lastre[chiave]
+
 static func testo(t: String, px := 24, col := CREMA, titolo := false) -> Label:
 	prepara()
 	var l := Label.new()
@@ -70,10 +113,12 @@ static func bottone(t: String, azione: Callable, larg := 220.0, px := 26, col :=
 	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(k, SCURO)
 	b.add_theme_color_override("font_disabled_color", Color(0.32, 0.27, 0.22))
-	b.add_theme_stylebox_override("normal", riquadro(col, col.darkened(0.5), 3, 14, 10))
-	b.add_theme_stylebox_override("hover", riquadro(col.lightened(0.18), col.darkened(0.35), 3, 14, 10))
-	b.add_theme_stylebox_override("pressed", riquadro(col.darkened(0.2), col.darkened(0.55), 3, 14, 10))
-	b.add_theme_stylebox_override("disabled", riquadro(Color(0.42, 0.36, 0.30), Color(0.26, 0.21, 0.17), 3, 14, 10))
+	# pulsanti come lastre di pietra chiara incise
+	var scuro := Color(0.16, 0.10, 0.05)
+	b.add_theme_stylebox_override("normal", lastra(col.lerp(Color(0.72, 0.66, 0.56), 0.25), scuro, 8))
+	b.add_theme_stylebox_override("hover", lastra(col.lerp(Color(0.72, 0.66, 0.56), 0.25).lightened(0.2), scuro, 8))
+	b.add_theme_stylebox_override("pressed", lastra(col.lerp(Color(0.72, 0.66, 0.56), 0.25).darkened(0.22), scuro, 8))
+	b.add_theme_stylebox_override("disabled", lastra(Color(0.40, 0.36, 0.31), Color(0.2, 0.16, 0.12), 8))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.focus_mode = Control.FOCUS_NONE
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -83,7 +128,8 @@ static func bottone(t: String, azione: Callable, larg := 220.0, px := 26, col :=
 
 static func pannello(col := PANNELLO, bordo := BORDO, margine := 12) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", riquadro(col, bordo, 3, 14, margine))
+	# pannelli come pelli scure tese, con il bordo del colore dato
+	p.add_theme_stylebox_override("panel", lastra(col, bordo.darkened(0.25), margine + 4, 0.22))
 	return p
 
 static func immagine(percorso: String, dim: Vector2, azione := Callable()) -> TextureButton:
@@ -181,6 +227,10 @@ class Icona extends Control:
 			"carta":
 				draw_style_box(UI.riquadro(Color(0.90, 0.72, 0.30), Color(0.45, 0.3, 0.1), 2, 4, 0), Rect2(o + Vector2(s * 0.2, s * 0.06), Vector2(s * 0.6, s * 0.88)))
 				draw_rect(Rect2(o + Vector2(s * 0.3, s * 0.18), Vector2(s * 0.4, s * 0.3)), Color(0.55, 0.75, 0.9))
+			"freccia":
+				var ocra := Color(0.55, 0.25, 0.06)
+				draw_rect(Rect2(Vector2(size.x * 0.05, size.y * 0.38), Vector2(size.x * 0.55, size.y * 0.24)), ocra)
+				draw_colored_polygon(PackedVector2Array([Vector2(size.x * 0.55, size.y * 0.12), Vector2(size.x * 0.97, size.y * 0.5), Vector2(size.x * 0.55, size.y * 0.88)]), ocra)
 			"capanna":
 				_poli(o, s, [[0.2, 0.55], [0.8, 0.55], [0.8, 0.92], [0.2, 0.92]], Color(0.78, 0.58, 0.28), nero)
 				_poli(o, s, [[0.5, 0.06], [0.98, 0.58], [0.02, 0.58]], Color(0.95, 0.78, 0.25), nero)
