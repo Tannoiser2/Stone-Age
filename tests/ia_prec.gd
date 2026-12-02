@@ -1,0 +1,381 @@
+class_name IAPrec
+extends RefCounted
+## Avversario artificiale: sceglie fra le mosse lecite con i criteri dei giocatori esperti:
+## campo e attrezzi presto e nuovi lavoratori solo quando il cibo regge; capanne e carte contano uguale;
+## i moltiplicatori si scelgono in base a ciò che la tribù ha già (attrezzi, campo, capanne, lavoratori) e le carte verdi a serie;
+## una capanna si prenota anche se manca qualcosa, mandando il resto della tribù a raccogliere proprio quello che manca;
+## le risorse che servono per una capanna prenotata non si spendono per le carte;
+## guarda anche gli altri: un posto che farebbe molto comodo a un avversario (soprattutto a chi è in testa) vale di più,
+## fino a occuparlo solo per toglierglielo, e la pila di capanne che chiude la partita si svuota solo se si è davanti.
+
+static func scegli(m: Motore, rng: RandomNumberGenerator) -> Dictionary:
+	var a: Dictionary = m.S["attesa"]
+	var gi := int(a.get("g", 0))
+	if m.automa(gi) and a["tipo"] == "piazza":
+		return m.mossa_automa()
+	var az := m.azioni()
+	var g: Dictionary = m.S["G"][gi]
+	match str(a["tipo"]):
+		"piazza":
+			return _piazza(m, gi, az, rng)
+		"attiva":
+			# prima le raccolte; poi le capanne già pagabili (così le carte non mangiano le loro risorse), poi le carte, poi il resto
+			var ordine := ["campo", "attrezzi", "capanna", "caccia", "foresta", "argilla", "cava", "fiume"]
+			for l in g["messi"]:
+				if str(l).begins_with("edif") and not ordine.has(l) and not m.pagamenti_edificio(g, int(m.S["pile"][int(str(l).substr(4))].back())).is_empty():
+					ordine.append(l)
+			ordine.append_array(["carta0", "carta1", "carta2", "carta3", "edif0", "edif1", "edif2", "edif3"])
+			for l in ordine:
+				for x in az:
+					if x["t"] == "attiva" and x["l"] == l:
+						return x
+		"attrezzi":
+			return _attrezzi(m, a, g, az)
+		"carta":
+			return _paga_carta(m, g, az)
+		"edif":
+			return _paga_piu(az)
+		"dado":
+			var pref := [6, 5, 4, 3, 2, 1]
+			if int(g["campo"]) >= 8:
+				pref = [5, 4, 3, 6, 2, 1]
+			for v in pref:
+				for x in az:
+					if x["t"] == "dado" and int(x["v"]) == v:
+						return x
+		"cibo":
+			var p := _paga_meno(az)
+			if p["t"] == "paga" and Dati.punti_paga(Motore.conta(p["p"])) <= int(m.S["fame"]) + 6:
+				return p
+			for x in az:
+				if x["t"] == "fame":
+					return x
+	return az[0]
+
+static func _paga_meno(az: Array) -> Dictionary:
+	var best := {}
+	var bv := 9999
+	for x in az:
+		if x["t"] == "paga":
+			var v := Dati.punti_paga(Motore.conta(x["p"]))
+			if v < bv:
+				bv = v
+				best = x
+	if best.is_empty():
+		for x in az:
+			if x["t"] in ["lascia", "fame"]:
+				return x
+	return best
+
+## Costo fisso della tessera in cima a una pila (vuoto se è a risorse libere).
+static func _costo_pila(m: Motore, slot: int) -> Dictionary:
+	var e: Array = Dati.EDIFICI[int(m.S["pile"][slot].back())]
+	if str(e[2]) in ["var", "17"]:
+		return {}
+	return Dati.costo_fisso(e)
+
+## Risorse da tenere da parte per le capanne a costo fisso già prenotate in questo round.
+static func _riservate(m: Motore, g: Dictionary) -> Dictionary:
+	var r := {"l": 0, "a": 0, "p": 0, "o": 0}
+	for l in g["messi"]:
+		if str(l).begins_with("edif"):
+			var c := _costo_pila(m, int(str(l).substr(4)))
+			for k in c:
+				r[k] += int(c[k])
+	return r
+
+## Paga la carta con le risorse meno preziose, senza toccare quelle che servono per una capanna prenotata.
+static func _paga_carta(m: Motore, g: Dictionary, az: Array) -> Dictionary:
+	# si riservano solo le risorse delle capanne prenotate che oggi si possono davvero pagare
+	var ris := {"l": 0, "a": 0, "p": 0, "o": 0}
+	var tengo := g.duplicate()
+	for l in g["messi"]:
+		if str(l).begins_with("edif"):
+			var cf := _costo_pila(m, int(str(l).substr(4)))
+			var basta := not cf.is_empty()
+			for k in cf:
+				if int(tengo[k]) < int(cf[k]):
+					basta = false
+			if basta:
+				for k in cf:
+					ris[k] += int(cf[k])
+					tengo[k] = int(tengo[k]) - int(cf[k])
+	var best := {}
+	var bv := 9999.0
+	for x in az:
+		if x["t"] == "paga":
+			var c := Motore.conta(x["p"])
+			var v := float(Dati.punti_paga(c))
+			for k in c:
+				var libere := int(g[k]) - int(ris[k])
+				if int(c[k]) > maxi(0, libere):
+					v += (int(c[k]) - maxi(0, libere)) * 20.0
+			if v < bv:
+				bv = v
+				best = x
+	# piuttosto che perdere la capanna si rinuncia alla carta
+	if best.is_empty() or bv >= 20.0:
+		for x in az:
+			if x["t"] == "lascia":
+				return x
+	return best
+
+static func _paga_piu(az: Array) -> Dictionary:
+	var best := {}
+	var bv := -1
+	for x in az:
+		if x["t"] == "paga":
+			var v := Dati.punti_paga(Motore.conta(x["p"]))
+			if v > bv:
+				bv = v
+				best = x
+	if best.is_empty():
+		for x in az:
+			if x["t"] == "lascia":
+				return x
+	return best
+
+static func _attrezzi(m: Motore, a: Dictionary, g: Dictionary, az: Array) -> Dictionary:
+	# usa il minimo di attrezzi che fa guadagnare una risorsa in più
+	var val := int(Dati.VALORE[a["ris"]])
+	var base := int(a["somma"])
+	var best: Dictionary = az[0]
+	var bq := int(base / val)
+	var bcosto := 0
+	for x in az:
+		var extra := 0
+		for u in x["u"]:
+			extra += int(g["attrezzi"][int(u)]) if int(u) < 10 else int(a["unici"][int(u) - 10]) + 1
+		var veri := 0
+		for u in x["u"]:
+			veri += int(g["attrezzi"][int(u)]) if int(u) < 10 else int(a["unici"][int(u) - 10])
+		var q := int((base + veri) / val)
+		if q > bq or (q == bq and extra < bcosto):
+			bq = q
+			bcosto = extra
+			best = x
+	return best
+
+static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -> Dictionary:
+	var g: Dictionary = m.S["G"][gi]
+	var S: Dictionary = m.S
+	var lib := int(g["liberi"])
+	var tot := m.tot_ris(g)
+	var bisogno := int(g["lav"]) - int(g["campo"]) - int(g["cibo"])    # cibo che manca a fine round
+	if g["messi"].has("caccia"):
+		bisogno = 0
+	var servono := clampi(int(ceil(bisogno * 2.0 / 3.5)), 0, lib)
+	var avanti: float = S["mazzo"].size() / 3.0 + 1.0     # round rimasti, più o meno
+	for p in S["pile"]:
+		avanti = minf(avanti, p.size() * 1.6 + 1.0)
+	var in_raccolta := 0
+	for l in Dati.RACCOLTA:
+		in_raccolta += m.quanti(l, gi)
+	var ris := _riservate(m, g)
+	var libere_tot := 0
+	for k in ris:
+		libere_tot += maxi(0, int(g[k]) - int(ris[k]))
+	# cosa manca per le capanne già prenotate: lì vanno i raccoglitori
+	var manca := {"l": 0, "a": 0, "p": 0, "o": 0}
+	for k in ris:
+		manca[k] = maxi(0, int(ris[k]) - int(g[k]))
+	var luogo_di := {"l": "foresta", "a": "argilla", "p": "cava", "o": "fiume"}
+	for k in manca:
+		if g["messi"].has(luogo_di[k]):
+			manca[k] = 0
+	var val := {}
+	var singoli_buoni := 0
+	for x in az:
+		var l: String = x["l"]
+		if val.has(l):
+			continue
+		var v := -99.0
+		if l == "campo":
+			v = 1.7 * avanti if int(g["campo"]) < 8 else 1.0
+		elif l == "attrezzi":
+			v = 1.1 * avanti + 1.0 if m.somma_attrezzi(g) < 10 else 1.0
+		elif l == "capanna":
+			# nuovi lavoratori quando il cibo regge: prima un po' di campo, come consigliano i giocatori esperti
+			var regge: bool = int(g["cibo"]) + int(g["campo"]) * 2 >= int(g["lav"]) - 2 and (int(g["campo"]) >= 1 or int(g["cibo"]) >= 10)
+			v = 1.5 * avanti - 4.0 if regge else 0.5
+		elif l.begins_with("carta"):
+			var costo := int(l.substr(5)) + 1
+			var pagabile := libere_tot + in_raccolta + (lib - 1 - servono) * 0.9 >= costo
+			v = (_valore_carta(m, g, int(S["fila"][costo - 1]), avanti) - costo * 2.6) if pagabile else -5.0
+		elif l.begins_with("edif"):
+			var slot := int(l.substr(4))
+			var fretta := 3.0 if avanti < 3.5 else 0.0          # verso la fine i punti sicuri valgono di più
+			var cf := _costo_pila(m, slot)
+			if not cf.is_empty():
+				# costo fisso: quante risorse mancano, tolte quelle già impegnate per altre capanne
+				var mancano := 0
+				var lavoratori := 0.0
+				var raggiungibile := true
+				for k in cf:
+					var d := maxi(0, int(cf[k]) + int(ris[k]) - int(g[k]))
+					mancano += d
+					if d > 0:
+						lavoratori += ceil(d * float(Dati.VALORE[k]) / 3.5 + 1.0)
+						# il luogo deve essere ancora libero per me
+						var presente := false
+						for y in az:
+							if y["l"] == luogo_di[k]:
+								presente = true
+						if not presente and not g["messi"].has(luogo_di[k]):
+							raggiungibile = false
+						if g["messi"].has(luogo_di[k]):
+							lavoratori -= ceil(d * float(Dati.VALORE[k]) / 3.5 + 1.0)     # ci sono già andato
+				var punti := Dati.punti_paga(cf)
+				if S["pile"][slot].size() <= 2:
+					# questa pila sta per finire e chiude la partita: conviene solo a chi è davanti
+					var miei := int(m.punteggio(gi)["totale"])
+					var altri := -9999
+					for i in int(S["n"]):
+						if i != gi:
+							altri = maxi(altri, int(m.punteggio(i)["totale"]))
+					fretta += 4.0 if miei >= altri else -4.0
+				if mancano == 0:
+					v = (punti - 3) * 1.0 + 5.0 + fretta
+				elif raggiungibile and mancano <= 2 and lavoratori + 1 <= lib - 1 - servono:
+					v = (punti - 3) * 0.75 + 1.0 + fretta - lavoratori * 0.8
+			else:
+				var pg := m.pagamenti_edificio(g, int(S["pile"][slot].back()))
+				if not pg.is_empty():
+					var mx := 0
+					for p in pg:
+						mx = maxi(mx, Dati.punti_paga(Motore.conta(p)) - p.length())
+					# le tessere a risorse libere rendono solo se pagate bene: meglio aspettare di avere pietra e oro
+					v = mx * 0.9 + 3.0 + fretta if (mx >= 12 or avanti < 4.0) else mx * 0.5
+		if l != "caccia" and not Dati.RACCOLTA.has(l):
+			# quanto farebbe comodo quel posto a un avversario: toglierglielo vale una parte del suo guadagno
+			var danno := _valore_per_avversari(m, gi, l, avanti)
+			if danno > 0.0:
+				v = (v + danno * 0.4) if v > -99.0 else (danno * 0.55 - 5.0)     # anche solo per bloccare, se ne vale un lavoratore
+			val[l] = maxf(v, -12.0)
+			if v > 4.0:
+				singoli_buoni += 1
+	# quanti ne posso mettere al massimo in ogni luogo, e quali luoghi mi servono davvero
+	var massimo := {}
+	for x in az:
+		massimo[x["l"]] = maxi(int(massimo.get(x["l"], 0)), int(x["n"]))
+	var best: Dictionary = az[0]
+	var bv := -1e9
+	for x in az:
+		var l: String = x["l"]
+		var n := int(x["n"])
+		var v := 0.0
+		# niente lavoratori avanzati mandati a vuoto: se dopo questo non resta un altro posto utile, qui vanno tutti quelli che ci stanno
+		var altri_utili := 0
+		for l2 in massimo:
+			if l2 != l and (not val.has(l2) or float(val[l2]) > 0.0):
+				altri_utili += 1
+		if not val.has(l) and altri_utili == 0 and n < mini(lib, int(massimo[l])):
+			v -= 10.0
+		if val.has(l):
+			v += float(val[l]) + 5.0      # i posti singoli vanno presi prima che li prenda un altro
+		elif l == "caccia":
+			if bisogno > 0:
+				v += minf(n, servono) * 5.0 - maxf(0, n - servono) * 1.5 + (3.0 if lib - n <= singoli_buoni else 0.0)
+			else:
+				v += n * 1.2 - 1.0
+			if n == lib and singoli_buoni == 0:
+				v += 0.5
+		else:
+			var r: String = Dati.LUOGHI[l]["ris"]
+			var resa := float(n * 3.5 / float(Dati.VALORE[r]))
+			var peso := {"l": 3.2, "a": 3.9, "p": 4.6, "o": 5.0}
+			v += resa * float(peso[r]) - (1.5 if n == 1 and int(Dati.VALORE[r]) >= 5 else 0.0)
+			if r == "l" and tot < 3:
+				v += 2.0
+			if tot >= 9:
+				v *= 0.6
+			# raccogliere quello che manca per una capanna prenotata viene prima di tutto
+			if int(manca[r]) > 0:
+				var giusti := int(ceil(int(manca[r]) * float(Dati.VALORE[r]) / 3.5 + 1.0))
+				v += 14.0 - absf(n - giusti) * 3.0 if n >= giusti else 6.0 + n
+			var tenere := singoli_buoni + servono
+			if lib - n < tenere:
+				v -= (tenere - (lib - n)) * 5.0
+		v += rng.randf() * 0.6
+		if v > bv:
+			bv = v
+			best = x
+	return best
+
+## Il guadagno più alto che un avversario (con lavoratori ancora da piazzare) avrebbe da quel posto.
+## Chi è in testa conta di più: è lui che va fermato.
+static func _valore_per_avversari(m: Motore, gi: int, l: String, avanti: float) -> float:
+	var S: Dictionary = m.S
+	var capo := -1
+	var pmax := -9999
+	for i in int(S["n"]):
+		var t := int(m.punteggio(i)["totale"])
+		if t > pmax:
+			pmax = t
+			capo = i
+	var best := 0.0
+	for i in int(S["n"]):
+		if i == gi:
+			continue
+		var o: Dictionary = S["G"][i]
+		if int(o["liberi"]) <= 0 or o["tipo"] == "automa":
+			continue
+		var v := 0.0
+		if l.begins_with("edif"):
+			var pg := m.pagamenti_edificio(o, int(S["pile"][int(l.substr(4))].back()))
+			for p in pg:
+				v = maxf(v, float(Dati.punti_paga(Motore.conta(p)) - p.length()))
+		elif l.begins_with("carta"):
+			var costo := int(l.substr(5)) + 1
+			if m.tot_ris(o) >= costo:
+				v = _valore_carta(m, o, int(S["fila"][costo - 1]), avanti) - costo * 2.6
+		elif l == "campo":
+			v = 1.2 * avanti if int(o["campo"]) < 8 else 0.0
+		elif l == "attrezzi":
+			v = 0.8 * avanti if m.somma_attrezzi(o) < 10 else 0.0
+		elif l == "capanna":
+			v = 1.0 * avanti - 4.0 if int(o["liberi"]) >= 2 and int(o["lav"]) < 10 else 0.0
+		if i == capo:
+			v *= 1.35
+		best = maxf(best, v)
+	return best
+
+static func _valore_carta(m: Motore, g: Dictionary, id: int, avanti := 5.0) -> float:
+	var c: Dictionary = Dati.CARTE[id]
+	var v := 0.0
+	var su: Array = c["su"]
+	match str(su[0]):
+		"cibo": v = int(su[1]) * 0.9
+		"ris": v = int(su[2]) * int(Dati.VALORE[su[1]]) * 0.8
+		"lancio": v = 4.0
+		"pv": v = 3.0
+		"attrezzo": v = 1.0 * avanti
+		"campo": v = 1.6 * avanti
+		"carta": v = 6.0
+		"unico": v = int(su[1]) * 0.6
+		"jolly": v = 8.0
+		"dadi": v = 4.0
+	if c.has("v"):
+		var ho := {}
+		for x in g["carte"]:
+			var cx: Dictionary = Dati.CARTE[int(x)]
+			if cx.has("v"):
+				ho[cx["v"]] = int(ho.get(cx["v"], 0)) + 1
+		if not ho.has(c["v"]):
+			v += 2 * ho.size() + 1 + minf(avanti, 4.0)
+		else:
+			var doppie := 0
+			for k in ho:
+				if int(ho[k]) > 1:
+					doppie += 1
+			v += (2 * doppie + 1) if int(ho[c["v"]]) == 1 else 0.0
+	else:
+		var mm: Array = c["m"]
+		var base := {"sciamano": int(g["lav"]) + 1, "attrezzi": m.somma_attrezzi(g) + 2, "contadino": int(g["campo"]) + 2, "costruttore": g["edifici"].size() + 2}
+		v += int(mm[1]) * float(base[mm[0]])
+		# chi ha già figure di quel tipo continuerà a far crescere quella cosa: specializzarsi rende
+		for x in g["carte"]:
+			var cx: Dictionary = Dati.CARTE[int(x)]
+			if cx.has("m") and cx["m"][0] == mm[0]:
+				v += 0.8
+	return v

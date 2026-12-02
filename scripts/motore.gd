@@ -380,7 +380,12 @@ func _tira_per(gi: int, l: String, ris: String, n: int) -> void:
 		somma += d
 	ev.append({"e": "dadi", "g": gi, "l": l, "d": dadi, "ris": ris})
 	var disp := _attrezzi_liberi(g)
-	if disp.is_empty() or automa(gi):
+	# se nemmeno tutti gli attrezzi insieme cambiano il raccolto, non si chiede nulla
+	var massimo := 0
+	for u in disp:
+		massimo += int(g["attrezzi"][u]) if u < 10 else int(g["unici"][u - 10])
+	var val := int(Dati.VALORE[ris])
+	if disp.is_empty() or automa(gi) or int((somma + massimo) / val) == int(somma / val):
 		_raccogli(gi, ris, somma, 0)
 		if l != "carta":
 			_ritorna(gi, l)

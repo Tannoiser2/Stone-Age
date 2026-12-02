@@ -888,8 +888,10 @@ func aggiorna(S: Dictionary, anim := true) -> float:
 		var p0 := Vector3((c[0] - Dati.LARG / 2) * U, bx.size.y / 2, (c[1] - Dati.ALT / 2) * U)
 		_pile_nodi.append(pezzo(bx, mat(Color(0.78, 0.62, 0.3)), p0, partita))
 		_pile_nodi.append(carta_piana("res://assets/img/edifici/e%d.jpg" % int(Dati.EDIFICI[int(pila.back())][0]), Vector2(c[2] * U, c[3] * U), p0 + Vector3(0, bx.size.y / 2 + 0.004, 0)))
-		# quante tessere restano nella pila: il numero in piedi dietro
-		_pile_nodi.append(numero3d(str(pila.size()), p0 + Vector3(0, bx.size.y / 2 + 0.45, -c[3] * U / 2 - 0.05), partita, 110, Color(1.0, 0.9, 0.55) if pila.size() > 2 else Color(1.0, 0.45, 0.3)))
+		# quante tessere restano nella pila: il numero disteso sul tabellone, subito dietro
+		var np := numero3d(str(pila.size()), Vector3(p0.x, 0.12, p0.z - c[3] * U / 2 - 0.32), partita, 110, Color(1.0, 0.9, 0.55) if pila.size() > 2 else Color(1.0, 0.45, 0.3))
+		np.no_depth_test = true
+		_pile_nodi.append(np)
 	# segnalini dei punti e del cibo, villaggi
 	for c in _segnalini.get_children():
 		c.queue_free()
@@ -923,7 +925,7 @@ func numero3d(t: String, pos: Vector3, padre: Node, px := 120, col := Color.WHIT
 	l.modulate = col
 	l.outline_size = 30
 	l.outline_modulate = Color(0.08, 0.05, 0.02)
-	l.rotation_degrees.x = -55
+	l.rotation_degrees.x = -90       # disteso sulla plancia: non segue la camera
 	l.position = pos
 	padre.add_child(l)
 	return l
@@ -971,16 +973,10 @@ func _villaggio(g: int, gg: Dictionary, primo: bool, di_turno := false) -> void:
 	var vn: Node3D = _villaggi[g]
 	for c in vn.get_children():
 		c.queue_free()
-	var scuro := mat(Color(0.13, 0.08, 0.04))
-	scuro.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	scuro.albedo_color.a = 0.72
 	# punti: solo il numero, nell'angolo in basso a destra
-	numero3d(str(int(gg["pv"])), nel_lotto(g, 890, 935, 0.45), vn, 190, Color(1.0, 0.85, 0.3))
+	numero3d(str(int(gg["pv"])), nel_lotto(g, 890, 935, 0.075), vn, 190, Color(1.0, 0.85, 0.3))
 	# cibo: le pedine originali impilate per taglio, con il totale davanti
-	var fascia := BoxMesh.new()
-	fascia.size = Vector3(PL * 0.72, 0.02, 0.85)
-	pezzo(fascia, scuro, nel_lotto(g, 385, MUCCHI["cibo"][1], 0.066), vn)
-	numero3d(str(int(gg["cibo"])), nel_lotto(g, 75, MUCCHI["cibo"][1] + 10, 0.4), vn, 130, Color(0.8, 1.0, 0.6))
+	numero3d(str(int(gg["cibo"])), nel_lotto(g, 75, MUCCHI["cibo"][1] + 10, 0.075), vn, 130, Color(0.8, 1.0, 0.6))
 	var col_i := 0
 	var prec := -1
 	var alto := 0
@@ -998,9 +994,6 @@ func _villaggio(g: int, gg: Dictionary, primo: bool, di_turno := false) -> void:
 	for r in Dati.RIS:
 		var n := int(gg[r])
 		var centro := nel_lotto(g, MUCCHI[r][0], MUCCHI[r][1], 0.066)
-		var riq := BoxMesh.new()
-		riq.size = Vector3(0.9, 0.02, 1.15)
-		pezzo(riq, scuro, centro, vn)
 		var campione := blocco_risorsa(r, 1.0)
 		var dim: Vector3 = campione.get_meta("dim") * SCALA_RIS
 		campione.free()
@@ -1014,16 +1007,13 @@ func _villaggio(g: int, gg: Dictionary, primo: bool, di_turno := false) -> void:
 				b.rotation_degrees.y = 90
 				b.position = centro + Vector3(lato * dim.z * 1.25, 0.02 + dim.y / 2 + piano * dim.y, -0.2 + (piano % 2) * 0.04)
 			vn.add_child(b)
-		numero3d(str(n), centro + Vector3(0, 0.3, 0.42), vn, 125, Color.WHITE if n > 0 else Color(0.6, 0.55, 0.48))
+		numero3d(str(n), Vector3(centro.x, 0.075, centro.z + 0.5), vn, 125, Color.WHITE if n > 0 else Color(0.6, 0.55, 0.48))
 	if int(gg["jolly"]) > 0:
-		numero3d("2 a scelta" if int(gg["jolly"]) == 1 else "2 a scelta x%d" % int(gg["jolly"]), nel_lotto(g, 385, 605, 0.25), vn, 62, Color(0.75, 1.0, 0.65))
+		numero3d("2 a scelta" if int(gg["jolly"]) == 1 else "2 a scelta x%d" % int(gg["jolly"]), nel_lotto(g, 385, 610, 0.075), vn, 62, Color(0.75, 1.0, 0.65))
 	# carte Civiltà: il mazzetto in alto a destra (toccandolo si aprono le carte)
 	var nc: int = gg["carte"].size()
 	_pos_mazzetto[g] = Vector3(0, -99, 0)
 	var pmz := nel_lotto(g, 880, 150, 0.066)
-	var posto_carte := BoxMesh.new()
-	posto_carte.size = Vector3(1.12, 0.02, 1.62)
-	pezzo(posto_carte, scuro, pmz, vn)
 	if nc > 0:
 		var bx := BoxMesh.new()
 		bx.size = Vector3(1.0, 0.025 * nc, 1.5)
@@ -1032,14 +1022,11 @@ func _villaggio(g: int, gg: Dictionary, primo: bool, di_turno := false) -> void:
 		var q := PlaneMesh.new()
 		q.size = Vector2(1.0, 1.5)
 		pezzo(q, mat_tex("res://assets/img/carte/dorso.jpg"), p + Vector3(0, bx.size.y / 2 + 0.004, 0), vn)
-		numero3d(str(nc), p + Vector3(0, bx.size.y / 2 + 0.3, 0.35), vn, 130, Color(1.0, 0.9, 0.55))
+		numero3d(str(nc), p + Vector3(0, bx.size.y / 2 + 0.012, 0.2), vn, 130, Color(1.0, 0.9, 0.55))
 		_pos_mazzetto[g] = p
 	# attrezzi: tre caselle grandi una sotto l'altra, sotto le carte; la pedina è scura se già usata in questo round
 	for k in 3:
 		var pc := nel_lotto(g, 880, 345 + k * 130, 0.066)
-		var casella := BoxMesh.new()
-		casella.size = Vector3(0.98, 0.02, 0.98)
-		pezzo(casella, scuro, pc, vn)
 		if k < gg["attrezzi"].size():
 			var usato: bool = gg["usati"][k] if k < gg["usati"].size() else false
 			_pedina_attrezzo(int(gg["attrezzi"][k]), usato, pc + Vector3(0, 0.05, 0), 0.9, vn)

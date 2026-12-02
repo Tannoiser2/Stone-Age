@@ -4,12 +4,14 @@ extends SceneTree
 func _init() -> void:
 	var arg := OS.get_cmdline_user_args()
 	var quante := int(arg[0]) if arg.size() > 0 else 60
+	var prec := OS.get_environment("PREC") != ""     # PREC=1: contro la versione precedente (tests/ia_prec.gd)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 99
 	var somma := [0.0, 0.0]
 	var vinte := [0, 0]
 	var capanne := [0.0, 0.0]
 	var rinunce := [0, 0]
+	var carte := [0.0, 0.0]
 	for p in quante:
 		var m := Motore.new()
 		m.nuova({"giocatori": [{"nome": "A"}, {"nome": "B"}, {"nome": "C"}, {"nome": "D"}], "seme": 5000 + p})
@@ -19,10 +21,10 @@ func _init() -> void:
 		while m.S["attesa"]["tipo"] != "fine" and k < 8000:
 			var gi := int(m.S["attesa"]["g"])
 			var nuova: bool = (gi + p) % 2 == 0
-			var a: Dictionary = IA.scegli(m, rng) if nuova else IAVecchia.scegli(m, rng)
+			var a: Dictionary = IA.scegli(m, rng) if nuova else (IAPrec.scegli(m, rng) if prec else IAVecchia.scegli(m, rng))
 			m.fai(a)
 			for e in m.ev:
-				if e["e"] == "lascia" and str(e["l"]).begins_with("edif") and (int(e["g"]) + p) % 2 == 0 and OS.get_cmdline_user_args().size() > 1:
+				if e["e"] == "lascia" and str(e["l"]).begins_with("edif") and (int(e["g"]) + p) % 2 == 0 and arg.size() > 1:
 					var gg: Dictionary = m.S["G"][int(e["g"])]
 					print("rinuncia: tessera ", Dati.EDIFICI[int(m.S["pile"][int(str(e["l"]).substr(4))].back())], " ha ", [gg["l"], gg["a"], gg["p"], gg["o"]], " jolly ", gg["jolly"])
 				if e["e"] == "lascia" and str(e["l"]).begins_with("edif"):
@@ -34,8 +36,9 @@ func _init() -> void:
 			var chi := 0 if (int(c["g"]) + p) % 2 == 0 else 1
 			somma[chi] += c["totale"]
 			capanne[chi] += m.S["G"][int(c["g"])]["edifici"].size()
+			carte[chi] += c["verdi"] + c["sciamani"] + c["attrezzi"] + c["contadini"] + c["costruttori"]
 		vinte[0 if (int(cl[0]["g"]) + p) % 2 == 0 else 1] += 1
 	var n := quante * 2.0
-	print("NUOVA: media %.1f punti, vittorie %d, capanne a testa %.1f, capanne prenotate e non prese %d" % [somma[0] / n, vinte[0], capanne[0] / n, rinunce[0]])
-	print("VECCHIA: media %.1f punti, vittorie %d, capanne a testa %.1f, capanne prenotate e non prese %d" % [somma[1] / n, vinte[1], capanne[1] / n, rinunce[1]])
+	print("NUOVA: media %.1f punti, vittorie %d, capanne a testa %.1f, capanne prenotate e non prese %d, punti dalle carte %.1f" % [somma[0] / n, vinte[0], capanne[0] / n, rinunce[0], carte[0] / n])
+	print("VECCHIA: media %.1f punti, vittorie %d, capanne a testa %.1f, capanne prenotate e non prese %d, punti dalle carte %.1f" % [somma[1] / n, vinte[1], capanne[1] / n, rinunce[1], carte[1] / n])
 	quit()
