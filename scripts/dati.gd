@@ -5,14 +5,14 @@ extends RefCounted
 const RIS := ["l", "a", "p", "o"]                       # legno, argilla, pietra, oro
 const VALORE := {"cibo": 2, "l": 3, "a": 4, "p": 5, "o": 6}
 const NOME_RIS := {"cibo": "Cibo", "l": "Legno", "a": "Argilla", "p": "Pietra", "o": "Oro"}
-const COLORI := [Color(0.80, 0.16, 0.14), Color(0.16, 0.42, 0.80), Color(0.93, 0.76, 0.16), Color(0.22, 0.62, 0.28)]
-const NOMI_COLORI := ["Rossi", "Blu", "Gialli", "Verdi"]
+const COLORI := [Color(0.80, 0.16, 0.14), Color(0.16, 0.42, 0.80), Color(0.93, 0.76, 0.16), Color(0.22, 0.62, 0.28), Color(0.26, 0.24, 0.24)]
+const NOMI_COLORI := ["Rossi", "Blu", "Gialli", "Verdi", "Neri"]
 
 ## Carte Civiltà nell'ordine del foglio del modulo (file c0.jpg ... c35.jpg).
 ## su: effetto immediato. giu: "v" + cultura (carta verde) oppure moltiplicatore [tipo, numero di figure].
 const CULTURE := {"medicina": "Medicina", "arte": "Arte", "scrittura": "Scrittura", "ceramica": "Ceramica",
-	"tempo": "Meridiana", "trasporto": "Trasporto", "musica": "Musica", "tessitura": "Tessitura"}
-const MOLT := {"sciamano": "Sciamani", "attrezzi": "Fabbricanti di attrezzi", "contadino": "Contadini", "costruttore": "Costruttori"}
+	"tempo": "Meridiana", "trasporto": "Trasporto", "musica": "Musica", "tessitura": "Tessitura", "gioielli": "Gioielleria"}
+const MOLT := {"sciamano": "Sciamani", "attrezzi": "Fabbricanti di attrezzi", "contadino": "Contadini", "costruttore": "Costruttori", "commerciante": "Commercianti"}
 const CARTE := [
 	{"su": ["lancio", "l"], "m": ["sciamano", 2]},
 	{"su": ["unico", 3], "m": ["attrezzi", 1]},
@@ -50,7 +50,23 @@ const CARTE := [
 	{"su": ["pv", 3], "v": "musica"},
 	{"su": ["lancio", "p"], "m": ["sciamano", 1]},
 	{"su": ["ris", "a", 1], "m": ["sciamano", 2]},
+	# espansione «Alla Meta con Stile» (c36..c44)
+	{"su": ["dadi2"], "m": ["costruttore", 3]},
+	{"su": ["ris2", "op"], "m": ["commerciante", 1]},
+	{"su": ["dadi2"], "m": ["commerciante", 2]},
+	{"su": ["jolly1"], "m": ["commerciante", 2]},
+	{"su": ["cibo", 5], "m": ["commerciante", 1]},
+	{"su": ["dadi2"], "v": "gioielli"},
+	{"su": ["scambio"], "v": "gioielli"},
+	{"su": ["scambio"], "m": ["commerciante", 1]},
+	{"su": ["dadi2"], "m": ["costruttore", 2]},
 ]
+const CARTE_BASE := 36
+
+## Facce dei dadi delle carte dell'espansione (dal dado 1 al 6).
+const FACCE_ESP := ["cibo2", "denti2", "jolly1", "carta", "scambio", "lav"]
+const NOMI_FACCE_ESP := {"cibo2": "2 Cibo", "denti2": "2 Denti", "jolly1": "1 risorsa a scelta", "carta": "una carta Civiltà",
+	"scambio": "+1 negli scambi", "lav": "un lavoratore"}
 
 ## Tessere Capanna: [immagine, copie, costo fisso] oppure [immagine, copie, "var", numero risorse, tipi diversi] oppure [.., "17"].
 const EDIFICI := [
@@ -58,7 +74,43 @@ const EDIFICI := [
 	[5, 1, "var", 5, 2], [6, 1, "var", 4, 4], [7, 2, "lap"], [8, 1, "var", 5, 1], [9, 1, "var", 5, 3],
 	[10, 1, "var", 5, 4], [11, 1, "var", 4, 2], [12, 1, "var", 4, 1], [13, 1, "lla"], [14, 3, "17"],
 	[15, 1, "ppo"], [16, 2, "lpo"], [17, 1, "aap"], [18, 1, "var", 4, 3], [19, 1, "lpp"], [20, 1, "laa"], [21, 1, "app"],
+	# espansione «Alla Meta con Stile» (d = dente)
+	[22, 3, "denti"], [23, 1, "opd"], [24, 1, "opd"], [25, 1, "l"], [26, 1, "lpd"], [27, 1, "aod"], [28, 1, "dd"],
+	# tessere Spielbox
+	[29, 1, "lll"], [30, 1, "ao"], [31, 1, "ppp"], [32, 1, "var", 3, 0], [33, 1, "aaa"], [34, 1, "lp"],
 ]
+const EDIFICI_BASE := 22
+const EDIFICI_ESP := [22, 23, 24, 25, 26, 27, 28]
+const EDIFICI_SB := [29, 30, 31, 32, 33, 34]
+## Tessere con punti stampati diversi dal valore delle risorse ed effetti.
+## eff: carta (una carta Civiltà coperta), bott_o / bott_l (bottega: ci si mettono fino a 3 lavoratori),
+## dadi (un dado a testa), prod_l/a/p (1 risorsa a ogni round), lav, attrezzo, campo.
+const EDIF_SPECIALI := {
+	23: {"pv": 11, "eff": "carta", "nome": "Capanna del racconto"},
+	24: {"pv": 11, "eff": "bott_o", "nome": "Bottega dell'oro"},
+	25: {"pv": 3, "eff": "", "nome": "Capanno"},
+	26: {"pv": 8, "eff": "bott_l", "nome": "Bottega del legno"},
+	27: {"pv": 10, "eff": "bott_l", "nome": "Bottega del legno"},
+	28: {"pv": 0, "eff": "dadi", "nome": "Capanna della festa"},
+	29: {"pv": 3, "eff": "prod_l", "nome": "Segheria"},
+	30: {"pv": 5, "eff": "lav", "nome": "Asilo"},
+	31: {"pv": 5, "eff": "prod_p", "nome": "Fabbrica di pietre"},
+	32: {"pv": 5, "eff": "campo", "nome": "Serra"},
+	33: {"pv": 4, "eff": "prod_a", "nome": "Fornace"},
+	34: {"pv": 5, "eff": "attrezzo", "nome": "Laboratorio"},
+}
+## Lastra degli scambi: posizione delle caselle 0..10 sulla mappa sovrapposta.
+const POS_SCAMBIO := [[264, 1444], [386, 1387], [470, 1378], [560, 1358], [709, 1324], [675, 1277], [588, 1245], [504, 1234], [425, 1234], [344, 1216], [278, 1163]]
+
+## Rapporto di scambio per una casella della lastra: [quanti si cedono, quanti si ricevono], [0, 0] = niente scambi.
+static func rapporto_scambio(casella: int) -> Array:
+	if casella <= 0:
+		return [0, 0]
+	if casella <= 3:
+		return [2, 1]
+	if casella <= 8:
+		return [1, 1]
+	return [1, 2]
 
 ## Luoghi: nome, capienza (0 = senza limite), posizioni degli anelli sul tabellone (in millesimi dell'immagine 2296x1600).
 const LARG := 2296.0
@@ -83,12 +135,29 @@ const LUOGHI := {
 	"edif1": {"nome": "Capanna da costruire 2", "cap": 1, "p": [[556, 1378]]},
 	"edif2": {"nome": "Capanna da costruire 3", "cap": 1, "p": [[778, 1378]]},
 	"edif3": {"nome": "Capanna da costruire 4", "cap": 1, "p": [[1000, 1378]]},
+	"edif4": {"nome": "Capanna da costruire 5", "cap": 1, "p": [[1222, 1730]]},
+	"commerciante": {"nome": "Commerciante", "cap": 2, "p": [[413, 1085], [470, 1085]]},
+	"carta4": {"nome": "Carta Civiltà (3 denti)", "cap": 1, "p": [[928, 1222]]},
+	"bott24": {"nome": "Bottega dell'oro", "cap": 3, "p": []},
+	"bott26": {"nome": "Bottega del legno", "cap": 3, "p": []},
+	"bott27": {"nome": "Bottega del legno", "cap": 3, "p": []},
 }
+## Con l'espansione la mappa sovrapposta sposta campo e capanna, e le pile delle capanne vanno sotto il tabellone.
+const LUOGHI_ESP := {
+	"campo": [[739, 829]],
+	"capanna": [[793, 983], [836, 983]],
+	"edif0": [[335, 1730]], "edif1": [[557, 1730]], "edif2": [[779, 1730]], "edif3": [[1001, 1730]],
+}
+const POSTO_EDIF_ESP := [[335, 1715, 196, 224], [557, 1715, 196, 224], [779, 1715, 196, 224], [1001, 1715, 196, 224], [1223, 1715, 196, 224]]
+const CENTRO_ESP := {"campo": [700, 860], "capanna": [815, 930], "commerciante": [440, 1040]}
 const ORDINE_LUOGHI := ["caccia", "foresta", "argilla", "cava", "fiume", "attrezzi", "capanna", "campo", "carta0", "carta1", "carta2", "carta3", "edif0", "edif1", "edif2", "edif3"]
+const ORDINE_ESP := ["caccia", "foresta", "argilla", "cava", "fiume", "bott24", "bott26", "bott27", "attrezzi", "capanna", "campo", "commerciante",
+	"carta0", "carta1", "carta2", "carta3", "carta4", "edif0", "edif1", "edif2", "edif3", "edif4"]
+const BOTTEGHE := {"bott24": [24, "o"], "bott26": [26, "l"], "bott27": [27, "l"]}
 const RACCOLTA := ["foresta", "argilla", "cava", "fiume"]
 const VILLAGGIO := ["attrezzi", "capanna", "campo"]
 ## Riquadri delle carte e delle tessere sul tabellone: centro e misura (stessa scala).
-const POSTO_CARTA := [[2054, 1290, 226, 340], [1808, 1290, 226, 340], [1560, 1290, 226, 340], [1310, 1290, 226, 340]]
+const POSTO_CARTA := [[2054, 1290, 226, 340], [1808, 1290, 226, 340], [1560, 1290, 226, 340], [1310, 1290, 226, 340], [928, 1300, 226, 340]]
 const POSTO_MAZZO := [1245, 705, 150, 225]
 const POSTO_EDIF := [[335, 1362, 196, 224], [556, 1362, 196, 224], [778, 1362, 196, 224], [1000, 1362, 196, 224]]
 const POSTO_ATTREZZI := [[1172, 938], [1355, 938]]
@@ -127,7 +196,7 @@ static func cella_automa(lav: int, col: int) -> String:
 	return GRIGLIA[clampi(lav, 1, 10) - 1].split(" ")[col - 1]
 
 static func costo_fisso(e: Array) -> Dictionary:
-	var d := {"l": 0, "a": 0, "p": 0, "o": 0}
+	var d := {"l": 0, "a": 0, "p": 0, "o": 0, "d": 0}
 	for ch in str(e[2]):
 		d[ch] += 1
 	return d
@@ -140,16 +209,31 @@ static func punti_paga(p: Dictionary) -> int:
 
 static func testo_edificio(i: int) -> String:
 	var e: Array = EDIFICI[i]
+	if str(e[2]) == "denti":
+		return "Da 1 a 4 denti: 4 punti per ogni dente"
+	if EDIF_SPECIALI.has(i):
+		var sp: Dictionary = EDIF_SPECIALI[i]
+		var costo := "3 risorse a scelta" if str(e[2]) == "var" else _testo_costo(costo_fisso(e))
+		var eff := {"carta": "e una carta Civiltà coperta (conta solo a fine partita)",
+			"bott_o": "\nBottega: fino a 3 tuoi lavoratori, 1 Oro ogni 5 ai dadi", "bott_l": "\nBottega: fino a 3 tuoi lavoratori, 1 Legno ogni 2 ai dadi",
+			"dadi": "e un dado a testa: ognuno sceglie un premio", "prod_l": "\n1 Legno a ogni round", "prod_a": "\n1 Argilla a ogni round",
+			"prod_p": "\n1 Pietra a ogni round", "lav": "e un lavoratore in più", "attrezzo": "e un attrezzo", "campo": "e +1 sul tracciato del cibo", "": ""}
+		return "%s: %s: %d punti %s" % [sp["nome"], costo, sp["pv"], eff[sp["eff"]]]
 	if str(e[2]) == "var":
 		return "%d risorse di %d tip%s diversi: punti pari al loro valore" % [e[3], e[4], "o" if e[4] == 1 else "i"] if e[4] > 1 else "%d risorse dello stesso tipo: punti pari al loro valore" % e[3]
 	if str(e[2]) == "17":
 		return "Da 1 a 7 risorse a scelta: punti pari al loro valore"
 	var c := costo_fisso(e)
+	return "%s: %d punti" % [_testo_costo(c), punti_paga(c)]
+
+static func _testo_costo(c: Dictionary) -> String:
 	var parti: Array = []
 	for r in RIS:
 		if c[r] > 0:
 			parti.append("%d %s" % [c[r], NOME_RIS[r]])
-	return "%s: %d punti" % [", ".join(parti), punti_paga(c)]
+	if int(c.get("d", 0)) > 0:
+		parti.append("%d dent%s" % [c["d"], "e" if int(c["d"]) == 1 else "i"])
+	return ", ".join(parti)
 
 static func testo_carta(i: int) -> String:
 	var c: Dictionary = CARTE[i]
@@ -166,10 +250,15 @@ static func testo_carta(i: int) -> String:
 		"unico": t = "Attrezzo da usare una volta, valore %d" % su[1]
 		"jolly": t = "2 risorse a scelta, quando vuoi"
 		"dadi": t = "Un dado a testa: ognuno sceglie un premio"
+		"dadi2": t = "Un dado a testa: ognuno sceglie un premio (cibo, denti, risorsa, carta, scambi, lavoratore)"
+		"ris2": t = "Subito: 1 Oro e 1 Pietra"
+		"jolly1": t = "1 risorsa a scelta, quando vuoi"
+		"scambio": t = "Subito: +1 sulla lastra degli scambi e 2 denti"
 	if c.has("v"):
 		t += "\nFine partita: cultura %s (carta verde)" % CULTURE[c["v"]]
 	else:
 		var m: Array = c["m"]
-		var per := {"sciamano": "lavoratori", "attrezzi": "attrezzi", "contadino": "livello del cibo", "costruttore": "capanne costruite"}
+		var per := {"sciamano": "lavoratori", "attrezzi": "attrezzi", "contadino": "livello del cibo", "costruttore": "capanne costruite",
+			"commerciante": "casella sulla lastra degli scambi"}
 		t += "\nFine partita: %d x %s" % [m[1], per[m[0]]]
 	return t

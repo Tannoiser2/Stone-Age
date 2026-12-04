@@ -231,6 +231,30 @@ class Icona extends Control:
 				var ocra := Color(0.93, 0.70, 0.25)
 				draw_rect(Rect2(Vector2(size.x * 0.05, size.y * 0.38), Vector2(size.x * 0.55, size.y * 0.24)), ocra)
 				draw_colored_polygon(PackedVector2Array([Vector2(size.x * 0.55, size.y * 0.12), Vector2(size.x * 0.97, size.y * 0.5), Vector2(size.x * 0.55, size.y * 0.88)]), ocra)
+			"d":
+				# dente: una zanna bianca ricurva
+				_poli(o, s, [[0.18, 0.08], [0.48, 0.04], [0.7, 0.26], [0.78, 0.54], [0.7, 0.8], [0.42, 0.97], [0.5, 0.72], [0.48, 0.48], [0.34, 0.26]], Color(0.95, 0.92, 0.84), nero)
+				_poli(o, s, [[0.26, 0.1], [0.44, 0.08], [0.6, 0.28], [0.66, 0.5], [0.56, 0.5], [0.5, 0.3]], Color(1, 1, 0.96), Color(0, 0, 0, 0))
+			"anello":
+				draw_arc(o + Vector2(s, s) / 2, s * 0.34, 0, TAU, 28, nero, s * 0.24, true)
+				draw_arc(o + Vector2(s, s) / 2, s * 0.34, 0, TAU, 28, Color(0.94, 0.92, 0.86), s * 0.17, true)
+			"scambio":
+				# la lastra degli scambi con due frecce opposte
+				_poli(o, s, [[0.06, 0.2], [0.94, 0.14], [0.98, 0.82], [0.04, 0.88]], Color(0.66, 0.66, 0.68), nero)
+				var c1 := Color(0.25, 0.2, 0.15)
+				draw_colored_polygon(PackedVector2Array([o + Vector2(0.2, 0.4) * s, o + Vector2(0.62, 0.4) * s, o + Vector2(0.62, 0.3) * s, o + Vector2(0.82, 0.44) * s, o + Vector2(0.62, 0.58) * s, o + Vector2(0.62, 0.48) * s, o + Vector2(0.2, 0.48) * s]), c1)
+				draw_colored_polygon(PackedVector2Array([o + Vector2(0.8, 0.62) * s, o + Vector2(0.38, 0.62) * s, o + Vector2(0.38, 0.54) * s, o + Vector2(0.18, 0.68) * s, o + Vector2(0.38, 0.82) * s, o + Vector2(0.38, 0.72) * s, o + Vector2(0.8, 0.72) * s]), c1)
+			"jolly":
+				# la ruota delle risorse a scelta
+				var cc := o + Vector2(s, s) / 2
+				var cols := [Color(0.82, 0.36, 0.16), Color(0.45, 0.24, 0.12), Color(0.95, 0.75, 0.15), Color(0.75, 0.76, 0.8)]
+				for k in 4:
+					var pts := PackedVector2Array([cc])
+					for t in 7:
+						var ang := (k + t / 6.0) * TAU / 4.0 - PI / 4
+						pts.append(cc + Vector2(cos(ang), sin(ang)) * s * 0.42)
+					draw_colored_polygon(pts, cols[k])
+				draw_arc(cc, s * 0.43, 0, TAU, 5, Color(0.4, 0.24, 0.1), s * 0.09, true)
 			"capanna":
 				_poli(o, s, [[0.2, 0.55], [0.8, 0.55], [0.8, 0.92], [0.2, 0.92]], Color(0.78, 0.58, 0.28), nero)
 				_poli(o, s, [[0.5, 0.06], [0.98, 0.58], [0.02, 0.58]], Color(0.95, 0.78, 0.25), nero)

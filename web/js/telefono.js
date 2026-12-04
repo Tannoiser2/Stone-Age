@@ -4,11 +4,11 @@ import { creaRete, RADICE, unisci } from './rete.js';
 
 const q = new URLSearchParams(location.search);
 const app = document.getElementById('app');
-const NOMI = { l: 'Legno', a: 'Argilla', p: 'Pietra', o: 'Oro', cibo: 'Cibo' };
+const NOMI = { l: 'Legno', a: 'Argilla', p: 'Pietra', o: 'Oro', cibo: 'Cibo', d: 'Denti' };
 const VALORI = { l: 3, a: 4, p: 5, o: 6 };
 const FASI = { piazza: '1. Piazzare i lavoratori', azioni: '2. Usare i lavoratori', cibo: '3. Sfamare la tribù', fine: 'Fine' };
 const VOCI = [['Percorso dei punti', 'percorso'], ['Risorse rimaste', 'risorse'], ['Carte verdi', 'verdi'], ['Contadini', 'contadini'],
-  ['Fabbricanti di attrezzi', 'attrezzi'], ['Costruttori', 'costruttori'], ['Sciamani', 'sciamani'], ['Totale', 'totale']];
+  ['Fabbricanti di attrezzi', 'attrezzi'], ['Costruttori', 'costruttori'], ['Sciamani', 'sciamani'], ['Commercianti', 'commercianti'], ['Totale', 'totale']];
 
 let rete = null;
 let uid = '';
@@ -21,9 +21,10 @@ let inviata = -1;      // numero dello stato a cui ho già risposto
 let errore = '';
 let grande = '';
 let luogo = '';        // luogo scelto per piazzare
-let paga = { l: 0, a: 0, p: 0, o: 0 };
+let paga = { l: 0, a: 0, p: 0, o: 0, d: 0 };
 let attrezzi = [];
 let jolly = false;
+let jolly1 = false;
 let chiavePaga = '';
 
 function el(tag, attr, figli) {
@@ -53,7 +54,7 @@ async function entra() {
       if (!j) return;
       let nuovo = null;
       try { nuovo = JSON.parse(j); } catch (e) { return; }
-      if (!stato || stato.n !== nuovo.n) { luogo = ''; attrezzi = []; jolly = false; }
+      if (!stato || stato.n !== nuovo.n) { luogo = ''; attrezzi = []; jolly = false; jolly1 = false; }
       stato = nuovo;
       disegna();
     });
@@ -73,8 +74,8 @@ function decidi(a) {
   setTimeout(() => { if (stato && stato.n === n && inviata === n) { inviata = -1; disegna(); } }, 12000);
 }
 
-function testoPaga() { return 'l'.repeat(paga.l) + 'a'.repeat(paga.a) + 'p'.repeat(paga.p) + 'o'.repeat(paga.o); }
-function valorePaga(p) { let t = 0; for (const ch of p) t += VALORI[ch]; return t; }
+function testoPaga() { return 'l'.repeat(paga.l) + 'a'.repeat(paga.a) + 'p'.repeat(paga.p) + 'o'.repeat(paga.o) + 'd'.repeat(paga.d || 0); }
+function valorePaga(p) { let t = 0; for (const ch of p) t += (ch === 'd' ? 4 : VALORI[ch]); return t; }
 
 function disegna() {
   app.innerHTML = '';
@@ -117,7 +118,7 @@ function dadi(valori) {
 function passi(ho, max) {
   // righe con - e + per scegliere le risorse da pagare
   const out = [];
-  for (const r of ['l', 'a', 'p', 'o']) {
+  for (const r of ['l', 'a', 'p', 'o', 'd']) {
     if (!(ho[r] > 0)) continue;
     out.push(el('div', { classe: 'passo' }, [
       el('button', { classe: 'chiaro', testo: '-', tocca: () => { paga[r] = Math.max(0, paga[r] - 1); disegna(); } }),
@@ -137,9 +138,16 @@ function sceltaJolly(box) {
   box.appendChild(el('button', { classe: 'spento', testo: 'Annulla', tocca: () => { jolly = false; disegna(); } }));
 }
 
+function sceltaJolly1(box) {
+  box.appendChild(el('div', { classe: 'titolo', testo: 'Risorsa a scelta: quale prendi?' }));
+  for (const r of ['l', 'a', 'p', 'o']) box.appendChild(el('button', { classe: 'chiaro', testo: NOMI[r], tocca: () => { jolly1 = false; decidi({ t: 'jolly1', r }); } }));
+  box.appendChild(el('button', { classe: 'spento', testo: 'Annulla', tocca: () => { jolly1 = false; disegna(); } }));
+}
+
 function decisione(box, att, io) {
   box.className = 'box mio';
   if (jolly) { sceltaJolly(box); return; }
+  if (jolly1) { sceltaJolly1(box); return; }
   box.appendChild(el('div', { classe: 'titolo', testo: att.titolo }));
   if (att.tipo === 'piazza') {
     if (!luogo) {
@@ -155,7 +163,7 @@ function decisione(box, att, io) {
       box.appendChild(riga);
       box.appendChild(el('button', { classe: 'spento', testo: 'Cambia luogo', tocca: () => { luogo = ''; disegna(); } }));
     }
-  } else if (att.tipo === 'attiva' || att.tipo === 'dado') {
+  } else if (att.tipo === 'attiva' || att.tipo === 'dado' || att.tipo === 'monili' || att.tipo === 'scelta') {
     if (att.tipo === 'dado' && stato.S.attesa?.dadi) box.appendChild(dadi(stato.S.attesa.dadi));
     for (const o of att.op) {
       const b = el('button', { testo: o.t, tocca: () => decidi(o.a) });
@@ -179,7 +187,7 @@ function decisione(box, att, io) {
     const chiave = stato.n + '_' + att.opzioni.length + '_' + io.jolly;
     if (chiave !== chiavePaga) {
       chiavePaga = chiave;
-      paga = { l: 0, a: 0, p: 0, o: 0 };
+      paga = { l: 0, a: 0, p: 0, o: 0, d: 0 };
       if (att.opzioni.length) {
         // proposta: il pagamento meno caro (per le capanne quello che vale di più)
         let s = att.opzioni[0];
@@ -195,8 +203,13 @@ function decisione(box, att, io) {
     if (!ok) box.appendChild(el('div', { classe: 'errore', testo: att.opzioni.length ? 'Scegli le risorse giuste con + e -.' : 'Non hai le risorse che servono.' }));
     box.appendChild(el('button', { testo: att.tipo === 'carta' ? 'Prendi la carta' : (att.tipo === 'edif' ? 'Costruisci' : 'Paga con le risorse'), spento: !ok, tocca: () => decidi({ t: 'paga', p: testoPaga() }) }));
     box.appendChild(el('button', { classe: 'chiaro', testo: att.no, tocca: () => decidi(att.tipo === 'cibo' ? { t: 'fame' } : { t: 'lascia' }) }));
+    if (att.scambi && att.scambi.length) {
+      box.appendChild(el('div', { classe: 'piccolo', testo: 'Uno scambio per round:' }));
+      for (const o of att.scambi) box.appendChild(el('button', { classe: 'chiaro', testo: o.t, tocca: () => decidi(o.a) }));
+    }
   }
   if (att.jolly) box.appendChild(el('button', { classe: 'chiaro', testo: 'Usa le 2 risorse a scelta', tocca: () => { jolly = true; disegna(); } }));
+  if (att.jolly1) box.appendChild(el('button', { classe: 'chiaro', testo: 'Usa la risorsa a scelta', tocca: () => { jolly1 = true; disegna(); } }));
 }
 
 function paginaGioco() {
@@ -214,6 +227,7 @@ function paginaGioco() {
   app.appendChild(el('div', { classe: 'box' }, [
     el('div', { classe: 'riga' }, [ris('', 'Punti', io.pv), ris('', 'Lavoratori', liberi + '/' + io.lav), ris('cibo', 'Cibo', io.cibo), ris('cibo', 'Campo', '+' + io.campo)]),
     el('div', { classe: 'riga', style: 'margin-top:6px' }, [ris('l', 'Legno', io.l), ris('a', 'Argilla', io.a), ris('p', 'Pietra', io.p), ris('o', 'Oro', io.o)]),
+    S.esp ? el('div', { classe: 'piccolo', style: 'margin-top:6px', testo: `Denti: ${io.d} - lastra degli scambi: casella ${io.scambio}${io.jolly1 ? ' - risorse a scelta: ' + io.jolly1 : ''}` }) : el('span'),
     el('div', { classe: 'piccolo', style: 'margin-top:6px', testo: `Attrezzi: ${io.attrezzi.length ? io.attrezzi.join(', ') : 'nessuno'}${io.unici.length ? ' - da usare una volta: ' + io.unici.join(', ') : ''}${io.jolly ? ' - carte 2 risorse a scelta: ' + io.jolly : ''}` }),
   ]));
   // la decisione
@@ -225,7 +239,7 @@ function paginaGioco() {
     box.appendChild(el('div', { classe: 'titolo', testo: 'Fine della partita: vince ' + att.classifica[0].nome }));
     const t = el('table');
     t.appendChild(el('tr', {}, [el('td')].concat(att.classifica.map((c) => el('td', { classe: 'n', testo: c.nome })))));
-    for (const [n, k] of VOCI) t.appendChild(el('tr', {}, [el('td', { testo: n })].concat(att.classifica.map((c) => el('td', { classe: 'n', testo: String(c[k]) })))));
+    for (const [n, k] of VOCI) t.appendChild(el('tr', {}, [el('td', { testo: n })].concat(att.classifica.map((c) => el('td', { classe: 'n', testo: String(c[k] ?? 0) })))));
     box.appendChild(t);
   } else if (att.uid !== uid) {
     box.appendChild(el('div', { testo: 'Tocca a ' + (att.chi || 'un altro giocatore') + '. Guarda il tabellone.' }));

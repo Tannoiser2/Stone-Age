@@ -13,6 +13,7 @@ da 1 a 4 giocatori. Si gioca qui: https://tannoiser2.github.io/Stone-Age/
   e alla capanna vanno un uomo e una donna. Capanna, edificio e campo di grano (modelli di Stefano) coprono i disegni del villaggio. Cammina fino al luogo scelto e lavora: lancia per la
   caccia, colpi d'ascia nella foresta, raccolta per argilla, oro e campo, martello per pietra e attrezzi.
 - **Mammut nel terreno di caccia**: pascolano, scappano quando arrivano i cacciatori e uno cade se la caccia dà cibo.
+- **Espansione «Alla Meta con Stile»** (opzione nel menu): fino a 5 tribù, denti alla caccia, Commerciante e lastra degli scambi, quinta carta pagata con i denti, 9 carte e 9 capanne nuove (botteghe del legno e dell'oro comprese), mappa sovrapposta sul tabellone 3D. **Tessere Spielbox** come opzione a parte. Le immagini vengono dalle scansioni di Stefano (`tools/espansione.py`).
 - **Vista 2D**: lo stesso tavolo piatto e visto dall'alto, con le pedine a disco.
 - **Solitario** contro l'Automa di Ricardo Norton (griglia 10x10 e 20 carte), tre difficoltà.
 - **IA** per le tribù senza giocatore e partite a turni sullo stesso schermo.

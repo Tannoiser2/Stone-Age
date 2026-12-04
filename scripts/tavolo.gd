@@ -17,7 +17,7 @@ const GIRO_CASA_ATTREZZI := 99.0
 # posti dei lavoratori nel villaggio (in unità della mappetta 1200x815): attorno al fuoco e sul prato
 const CASA := [[110, 70], [250, 70], [390, 70], [530, 70], [670, 70], [110, 170], [250, 170], [390, 170], [530, 170], [670, 170]]
 const LAVORO := {"caccia": "lancia", "foresta": "taglia", "argilla": "raccogli", "cava": "martella", "fiume": "raccogli",
-	"attrezzi": "martella", "campo": "raccogli", "capanna": "esulta"}
+	"attrezzi": "martella", "campo": "raccogli", "capanna": "esulta", "commerciante": "esulta", "bott24": "martella", "bott26": "taglia", "bott27": "taglia"}
 
 var quote := PackedFloat32Array()
 var scala_y := 1.0
@@ -39,6 +39,9 @@ var lotti: Array = []           # centro del villaggio di ogni giocatore
 var posti := {}                 # luogo -> Array di Mini (o null) per anello
 var segni: Array = []           # anelli luminosi dei luoghi scelti
 var evidenziati: Array = []
+var esp := false                # espansione «Alla Meta con Stile»: mappa sovrapposta, pile sotto il tabellone
+var decori: Node3D              # alberi e modelli del villaggio sul tabellone (cambiano con la mappa)
+var ultimo_S: Dictionary = {}
 var S_n := 0
 var colori: Array = []
 var modello_base: PackedScene
@@ -80,6 +83,8 @@ func _ready() -> void:
 	_terreno()
 	rilievi = Node3D.new()
 	add_child(rilievi)
+	decori = Node3D.new()
+	rilievi.add_child(decori)
 	_alberi()
 	_capanne()
 	_mammut()
@@ -207,14 +212,33 @@ func _terreno() -> void:
 	arr[Mesh.ARRAY_INDEX] = ind
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	terreno = pezzo(mesh, mat_tex("res://assets/img/tabellone.jpg"), Vector3.ZERO)
+	terreno = pezzo(mesh, mat_tex("res://assets/img/tabellone_esp.jpg" if esp else "res://assets/img/tabellone.jpg"), Vector3.ZERO)
+	terreno.scale.y = 0.0001 if due_d else 1.0
 	# lo zoccolo di terra del diorama
 	var base := BoxMesh.new()
 	base.size = Vector3(Dati.LARG * U + 0.3, 0.5, Dati.ALT * U + 0.3)
-	pezzo(base, mat(Color(0.30, 0.19, 0.10)), Vector3(0, -0.42, 0))
+	pezzo(base, mat(Color(0.30, 0.19, 0.10)), Vector3(0, -0.42, 0), terreno)
+
+## Con l'espansione la mappa sovrapposta copre il villaggio: tabellone, rilievo, alberi e modelli cambiano.
+func imposta_espansione(si: bool) -> void:
+	if si == esp and terreno != null:
+		return
+	esp = si
+	var f := FileAccess.open("res://assets/rilievo_esp.bin" if si else "res://assets/rilievo.bin", FileAccess.READ)
+	if f:
+		quote = f.get_buffer(GW * GH * 4).to_float32_array()
+	if quote.size() != GW * GH:
+		quote.resize(GW * GH)
+	if terreno != null:
+		terreno.queue_free()
+	_terreno()
+	for c in decori.get_children():
+		c.queue_free()
+	_alberi()
+	_capanne()
 
 func _alberi() -> void:
-	var f := FileAccess.open("res://assets/alberi.json", FileAccess.READ)
+	var f := FileAccess.open("res://assets/alberi_esp.json" if esp else "res://assets/alberi.json", FileAccess.READ)
 	if f == null:
 		return
 	var punti = JSON.parse_string(f.get_as_text())
@@ -256,7 +280,7 @@ func _alberi() -> void:
 			mm.set_instance_transform(i, Transform3D(base, o + Vector3(0, -box.position.y * sc - 0.05, 0)))
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		rilievi.add_child(mmi)
+		decori.add_child(mmi)
 
 func _capanna_tonda(px: float, py: float, raggio: float, padre: Node, col_tetto := Color(0.62, 0.44, 0.13)) -> Node3D:
 	var n := Node3D.new()
@@ -299,23 +323,30 @@ func _modello(percorso: String, px: float, py: float, scala: Vector3, giro: floa
 	perno.scale = scala
 	perno.rotation_degrees.y = giro
 	perno.position = mondo(px, py, -basso * scala.y - 0.03)
-	rilievi.add_child(perno)
+	decori.add_child(perno)
 
 func _capanne() -> void:
 	# i modelli coprono i disegni del villaggio, girati come nel disegno (che è in prospettiva obliqua):
 	# capanna dell'amore, capanna e casa del fabbricante di attrezzi, casa del contadino, campo di grano
-	_modello("res://assets/modelli/capanna.glb", 905, 1020, Vector3(0.93, 0.93, 0.93), 0.0)
 	_modello("res://assets/modelli/capanna.glb", 1192, 700, Vector3(0.66, 0.66, 0.66), 25.0)
 	_modello("res://assets/modelli/edificio.glb", 1294, 765, Vector3(0.88, 0.88, 0.92), GIRO_CASA_ATTREZZI)
-	_modello("res://assets/modelli/edificio.glb", 800, 838, Vector3(1.0, 1.0, 1.15), GIRO_CASA_CAMPO)
-	_modello("res://assets/modelli/campo.glb", 631, 972, Vector3(1.45, 1.0, 1.2), -14.0)
+	if esp:
+		# sulla mappa sovrapposta: capanna, casa, campo e la casa del commerciante
+		_modello("res://assets/modelli/capanna.glb", 906, 915, Vector3(0.93, 0.93, 0.93), 0.0)
+		_modello("res://assets/modelli/edificio.glb", 795, 728, Vector3(1.0, 1.0, 1.15), GIRO_CASA_CAMPO)
+		_modello("res://assets/modelli/campo.glb", 620, 880, Vector3(1.45, 1.0, 1.2), -14.0)
+		_modello("res://assets/modelli/edificio.glb", 345, 975, Vector3(0.95, 0.95, 1.05), GIRO_CASA_CAMPO + 8.0)
+	else:
+		_modello("res://assets/modelli/capanna.glb", 905, 1020, Vector3(0.93, 0.93, 0.93), 0.0)
+		_modello("res://assets/modelli/edificio.glb", 800, 838, Vector3(1.0, 1.0, 1.15), GIRO_CASA_CAMPO)
+		_modello("res://assets/modelli/campo.glb", 631, 972, Vector3(1.45, 1.0, 1.2), -14.0)
 	var blocchi := [["l", 805, 240, Vector3(1.1, 0.26, 0.3), -22.0], ["a", 1390, 250, Vector3(1.0, 0.3, 0.5), -12.0], ["p", 1955, 240, Vector3(0.7, 0.6, 0.7), 20.0], ["o", 2060, 750, Vector3(1.0, 0.4, 0.5), 28.0]]
 	for b in blocchi:
 		var m := blocco_risorsa(str(b[0]), 1.0)
 		m.scale = b[3] / m.get_meta("dim")
 		m.position = mondo(b[1], b[2], b[3].y * 0.5 + 0.02)
 		m.rotation_degrees.y = b[4]
-		rilievi.add_child(m)
+		decori.add_child(m)
 
 ## I mammut che pascolano nel terreno di caccia (modello fatto con Meshy).
 func _mammut() -> void:
@@ -441,12 +472,15 @@ func vista_iniziale() -> void:
 	var vp := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1920, 1080)
 	var larg := maxf(300.0, vp.x * 1080.0 / maxf(200.0, vp.y) - margini.x - margini.z)
 	var alt := maxf(300.0, 1080.0 - margini.y - margini.w)
+	# con l'espansione le pile delle capanne stanno sotto il tabellone (e con 5 tribù i villaggi sono più alti)
+	var sotto := 1.15 if esp else 0.0
+	var piu := 1.0 + (0.14 if esp else 0.0) + (0.08 if S_n >= 5 else 0.0)
 	if due_d:
-		bersaglio = Vector3(0, 0, 0)
-		dist = maxf(16.7 / alt, 24.6 / larg) * 1080.0 / 0.82
+		bersaglio = Vector3(0, 0, sotto)
+		dist = maxf((16.7 + sotto * 2.0) / alt, 24.6 / larg) * 1080.0 / 0.82
 	else:
-		bersaglio = Vector3(0, 0, 0.9)
-		dist = minf(70.0, maxf(64000.0 / larg, 27.0 * 842.0 / alt))
+		bersaglio = Vector3(0, 0, 0.9 + sotto * 0.9)
+		dist = minf(80.0, maxf(64000.0 / larg, 27.0 * 842.0 / alt) * piu)
 	_metti_camera()
 
 # ------------------------------------------------------------------ ingresso: mouse e tocco
@@ -549,11 +583,47 @@ func _tocco(p: Vector2) -> void:
 				mazzo_toccato.emit(g)
 				return
 
+## Gli anelli di un luogo (con l'espansione alcuni stanno sulla mappa sovrapposta).
+func anelli(l: String) -> Array:
+	if esp and Dati.LUOGHI_ESP.has(l):
+		return Dati.LUOGHI_ESP[l]
+	return Dati.LUOGHI[l]["p"]
+
+func centro(l: String):
+	if esp and Dati.CENTRO_ESP.has(l):
+		return Dati.CENTRO_ESP[l]
+	return Dati.CENTRO.get(l)
+
+func posto_edif(i: int) -> Array:
+	return Dati.POSTO_EDIF_ESP[i] if esp else Dati.POSTO_EDIF[i]
+
+## Chi possiede una bottega (o -1).
+func padrone_bottega(l: String) -> int:
+	if ultimo_S.is_empty() or not Dati.BOTTEGHE.has(l):
+		return -1
+	for g in S_n:
+		if ultimo_S["G"][g]["edifici"].has(int(Dati.BOTTEGHE[l][0])):
+			return g
+	return -1
+
+## Gli anelli delle botteghe stanno nel villaggio del padrone, sopra le capanne costruite.
+func pos_bottega(l: String, k: int) -> Vector3:
+	var g := padrone_bottega(l)
+	if g < 0:
+		return Vector3(0, -9, 0)
+	var quale := ["bott24", "bott26", "bott27"].find(l)
+	return nel_lotto(g, 560 + k * 105, 640 - quale * 0 + (quale % 2) * 0, 0.07)
+
 func punti_luogo(l: String) -> Array:
 	var out: Array = []
-	if Dati.CENTRO.has(l):
-		out.append(mondo(Dati.CENTRO[l][0], Dati.CENTRO[l][1], 0.2))
-	var pp: Array = Dati.LUOGHI[l]["p"]
+	if l.begins_with("bott"):
+		for k in 3:
+			out.append(pos_bottega(l, k) + Vector3(0, 0.2, 0))
+		return out
+	var cc = centro(l)
+	if cc != null:
+		out.append(mondo(cc[0], cc[1], 0.2))
+	var pp: Array = anelli(l)
 	for i in mini(pp.size(), 7):
 		out.append(mondo(pp[i][0], pp[i][1], 0.2))
 	if l.begins_with("carta"):
@@ -586,7 +656,20 @@ func evidenzia(lista: Array, scelto := "") -> void:
 		s.queue_free()
 	segni = []
 	for l in lista:
-		var grande: bool = Dati.CENTRO.has(l) and int(Dati.LUOGHI[l]["cap"]) != 1 and l != "capanna"
+		if str(l).begins_with("bott"):
+			var tb := TorusMesh.new()
+			tb.outer_radius = 0.62
+			tb.inner_radius = 0.54
+			var mb := StandardMaterial3D.new()
+			mb.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mb.albedo_color = Color(1.0, 1.0, 1.0) if l == scelto else Color(1.0, 0.86, 0.25)
+			mb.no_depth_test = true
+			mb.render_priority = 5
+			var mib := pezzo(tb, mb, pos_bottega(l, 1) + Vector3(0, 0.05, 0), partita)
+			mib.scale = Vector3(1.4, 1, 1.4)
+			segni.append(mib)
+			continue
+		var grande: bool = centro(l) != null and int(Dati.LUOGHI[l]["cap"]) != 1 and l != "capanna" and l != "commerciante"
 		var t := TorusMesh.new()
 		t.outer_radius = 1.05 if grande else 0.42
 		t.inner_radius = t.outer_radius - (0.09 if grande else 0.07)
@@ -599,12 +682,14 @@ func evidenzia(lista: Array, scelto := "") -> void:
 		m.render_priority = 5
 		var pos: Vector3
 		if grande:
-			pos = mondo(Dati.CENTRO[l][0], Dati.CENTRO[l][1], 0.12)
+			var cg: Array = centro(l)
+			pos = mondo(cg[0], cg[1], 0.12)
 		else:
-			var q: Array = Dati.LUOGHI[l]["p"][0]
+			var q: Array = anelli(l)[0]
 			pos = mondo(q[0], q[1], 0.1)
-			if l == "capanna":
-				pos = mondo(948, 1135, 0.1)
+			if l == "capanna" or l == "commerciante":
+				var a2: Array = anelli(l)
+				pos = mondo((a2[0][0] + a2[1][0]) / 2.0, (a2[0][1] + a2[1][1]) / 2.0, 0.1)
 				t.outer_radius = 0.62
 				t.inner_radius = 0.54
 		var mi := pezzo(t, m, pos, partita)
@@ -638,7 +723,9 @@ func prepara(S: Dictionary) -> void:
 	_pile_nodi = []
 	S_n = int(S["n"])
 	colori = []
-	for l in Dati.ORDINE_LUOGHI:
+	imposta_espansione(bool(S.get("esp", false)))
+	ultimo_S = S
+	for l in Dati.ORDINE_ESP:
 		posti[l] = []
 	for i in S_n:
 		colori.append(Dati.COLORI[int(S["G"][i]["col"])])
@@ -660,7 +747,7 @@ func prepara(S: Dictionary) -> void:
 		var sx := i < meta
 		var sul_lato := meta if sx else S_n - meta
 		var k := i if sx else i - meta
-		var z := 0.0 if sul_lato <= 1 else (k - 0.5) * (PP + 0.3)
+		var z := (k - (sul_lato - 1) / 2.0) * (PP + 0.3)
 		var x := Dati.LARG * U / 2 + 0.5 + PL / 2
 		var c := Vector3(-x if sx else x, 0, z)
 		lotti.append(c)
@@ -726,11 +813,13 @@ func _libero(g: int, donna = null) -> Mini:
 	return null
 
 func pos_posto(l: String, k: int) -> Vector3:
-	var pp: Array = Dati.LUOGHI[l]["p"]
+	if l.begins_with("bott"):
+		return pos_bottega(l, k)
+	var pp: Array = anelli(l)
 	var q: Array = pp[k % pp.size()]
 	if l.begins_with("edif"):
 		# in piedi sopra la pila di tessere, non dentro
-		var c: Array = Dati.POSTO_EDIF[int(l.substr(4))]
+		var c: Array = posto_edif(int(l.substr(4)))
 		return Vector3((c[0] - Dati.LARG / 2) * U, 0.035 * int(_alt_pile.get(int(l.substr(4)), 0)) + 0.02, (c[1] - Dati.ALT / 2) * U + 0.25)
 	if l.begins_with("carta"):
 		return mondo(q[0], q[1]) * Vector3(1, 0, 1) + Vector3(0, 0.05, 0)
@@ -745,19 +834,20 @@ func sincronizza(S: Dictionary, anim: bool) -> float:
 			var mn := _crea_mini(g)
 			mn.position = pos_casa(g, minis[g].size() - 1)
 			if anim and minis[g].size() > 5:
-				mn.position = mondo(930, 1090, 0.02)     # nasce alla capanna
-		for l in Dati.ORDINE_LUOGHI:
+				mn.position = mondo(815, 960, 0.02) if esp else mondo(930, 1090, 0.02)     # nasce alla capanna
+		var luoghi: Array = Dati.ORDINE_ESP if esp else Dati.ORDINE_LUOGHI
+		for l in luoghi:
 			var voluti: int = S["occ"][l].count(g)
 			var qui: Array = minis[g].filter(func(x): return x.dove == l)
 			while qui.size() > voluti:
 				var mn: Mini = qui.pop_back()
 				posti[l][posti[l].find(mn)] = null
 				mn.dove = ""
-		for l in Dati.ORDINE_LUOGHI:
+		for l in luoghi:
 			var voluti: int = S["occ"][l].count(g)
 			var qui: int = minis[g].filter(func(x): return x.dove == l).size()
 			while qui < voluti:
-				var libero: Mini = _libero(g, (qui == 1) if l == "capanna" else null)
+				var libero: Mini = _libero(g, (qui == 1) if l == "capanna" or l == "commerciante" else null)
 				if libero == null:
 					break
 				var k: int = posti[l].find(null)
@@ -789,7 +879,7 @@ func riposiziona() -> void:
 func manda(g: int, l: String, n: int) -> float:
 	var dur := 0.0
 	for k in n:
-		var libero: Mini = _libero(g, (k == 1) if l == "capanna" else null)
+		var libero: Mini = _libero(g, (k == 1) if l == "capanna" or l == "commerciante" else null)
 		if libero == null:
 			break
 		var posto: int = posti[l].find(null)
@@ -839,13 +929,14 @@ func carta_piana(percorso: String, dim: Vector2, pos: Vector3) -> MeshInstance3D
 	return mi
 
 func aggiorna(S: Dictionary, anim := true) -> float:
+	ultimo_S = S
 	# carte Civiltà sul tabellone: quelle rimaste scorrono verso destra, le nuove arrivano da fuori, a destra
 	for n in _carte_nodi:
 		n.queue_free()
 	_carte_nodi = []
 	var pm := Vector3(Dati.LARG * U / 2 + 1.3, 0.3, -7.0)
 	var vive := {}
-	for i in 4:
+	for i in S["fila"].size():
 		var id := int(S["fila"][i])
 		if id < 0:
 			continue
@@ -861,7 +952,7 @@ func aggiorna(S: Dictionary, anim := true) -> float:
 			nodo.set_meta("dest", dest)
 			if anim:
 				var tw := nodo.create_tween()
-				tw.tween_interval((3 - i) * 0.15 / velocita)
+				tw.tween_interval((S["fila"].size() - 1 - i) * 0.15 / velocita)
 				if nuova:
 					tw.tween_property(nodo, "position", Vector3(pm.x, 2.6, pm.z), 0.2 / velocita)
 					tw.tween_property(nodo, "position", Vector3(dest.x, 2.6, dest.z), 0.55 / velocita).set_trans(Tween.TRANS_SINE)
@@ -882,7 +973,7 @@ func aggiorna(S: Dictionary, anim := true) -> float:
 		_alt_pile[i] = pila.size()
 		if pila.is_empty():
 			continue
-		var c: Array = Dati.POSTO_EDIF[i]
+		var c: Array = posto_edif(i)
 		var bx := BoxMesh.new()
 		bx.size = Vector3(c[2] * U, 0.035 * pila.size(), c[3] * U)
 		var p0 := Vector3((c[0] - Dati.LARG / 2) * U, bx.size.y / 2, (c[1] - Dati.ALT / 2) * U)
@@ -910,6 +1001,16 @@ func aggiorna(S: Dictionary, anim := true) -> float:
 		cubo.size = Vector3(0.3, 0.3, 0.3)
 		var pc := Dati.pos_campo(int(gg["campo"]))
 		pezzo(cubo, mat(col), Vector3((pc.x - Dati.LARG / 2) * U - 0.17 + (g % 2) * 0.34, 0.16, (pc.y - Dati.ALT / 2) * U - 0.17 + int(g / 2) * 0.34), _segnalini)
+		if esp:
+			# segnalino sulla lastra degli scambi
+			var ps: Array = Dati.POS_SCAMBIO[clampi(int(gg.get("scambio", 0)), 0, 10)]
+			var dischetto := CylinderMesh.new()
+			dischetto.top_radius = 0.13
+			dischetto.bottom_radius = 0.14
+			dischetto.height = 0.12
+			dischetto.radial_segments = 12
+			var ang := g * TAU / maxf(1.0, S_n)
+			pezzo(dischetto, mat(col), mondo(ps[0], ps[1], 0.07) + Vector3(cos(ang), 0, sin(ang)) * 0.16, _segnalini)
 		var att = S["attesa"]
 		var di_turno: bool = att != null and str(att["tipo"]) != "fine" and int(att.get("g", -1)) == g
 		_villaggio(g, gg, int(S["primo"]) == g, di_turno)
@@ -962,7 +1063,7 @@ const SCALA_RIS := 2.6
 ## Il villaggio 3D della tribù. In alto i lavoratori a casa, poi il cibo, la fila delle risorse (ognuna nel suo riquadro con il numero),
 ## in basso le capanne costruite; a destra il mazzetto delle carte e le tre caselle degli attrezzi; i punti nell'angolo in basso a destra.
 func _villaggio(g: int, gg: Dictionary, primo: bool, di_turno := false) -> void:
-	var firma := JSON.stringify([gg["cibo"], gg["l"], gg["a"], gg["p"], gg["o"], gg["attrezzi"], gg["usati"], gg["unici"], gg["edifici"].size(), gg["carte"].size(), primo, gg["pv"], gg["campo"], di_turno, gg["jolly"]])
+	var firma := JSON.stringify([gg["cibo"], gg["l"], gg["a"], gg["p"], gg["o"], gg["attrezzi"], gg["usati"], gg["unici"], gg["edifici"].size(), gg["carte"].size(), primo, gg["pv"], gg["campo"], di_turno, gg["jolly"], gg.get("d", 0), gg.get("jolly1", 0)])
 	if _firme[g] == firma:
 		return
 	_firme[g] = firma
@@ -1010,6 +1111,17 @@ func _villaggio(g: int, gg: Dictionary, primo: bool, di_turno := false) -> void:
 		numero3d(str(n), Vector3(centro.x, 0.075, centro.z + 0.5), vn, 125, Color.WHITE if n > 0 else Color(0.6, 0.55, 0.48))
 	if int(gg["jolly"]) > 0:
 		numero3d("2 a scelta" if int(gg["jolly"]) == 1 else "2 a scelta x%d" % int(gg["jolly"]), nel_lotto(g, 385, 610, 0.075), vn, 62, Color(0.75, 1.0, 0.65))
+	if int(gg.get("jolly1", 0)) > 0:
+		numero3d("%d a scelta" % int(gg["jolly1"]), nel_lotto(g, 160, 610, 0.075), vn, 62, Color(0.75, 1.0, 0.65))
+	if esp:
+		# denti: zanne bianche distese accanto al cibo, con il numero
+		var nd := int(gg.get("d", 0))
+		for k in mini(nd, 6):
+			var z := dente3d()
+			z.position = nel_lotto(g, 690 + (k % 3) * 45, 300 + int(k / 3) * 70, 0.1)
+			z.rotation_degrees.y = 20 + k * 7
+			vn.add_child(z)
+		numero3d(str(nd), nel_lotto(g, 735, 410, 0.075), vn, 110, Color(0.95, 0.93, 0.85) if nd > 0 else Color(0.6, 0.55, 0.48))
 	# carte Civiltà: il mazzetto in alto a destra (toccandolo si aprono le carte)
 	var nc: int = gg["carte"].size()
 	_pos_mazzetto[g] = Vector3(0, -99, 0)
@@ -1056,6 +1168,25 @@ func _villaggio(g: int, gg: Dictionary, primo: bool, di_turno := false) -> void:
 		testa.radius = 0.18
 		testa.height = 0.36
 		pezzo(testa, mat(Color(0.85, 0.6, 0.15)), nel_lotto(g, 45, 60, 1.15), vn)
+
+## Un dente (monile): una zanna bianca ricurva, distesa.
+func dente3d() -> Node3D:
+	var n := Node3D.new()
+	var m := mat(Color(0.93, 0.9, 0.82), 0.6)
+	for k in 4:
+		var cil := CylinderMesh.new()
+		cil.top_radius = 0.055 - k * 0.012
+		cil.bottom_radius = 0.065 - k * 0.012
+		cil.height = 0.14
+		cil.radial_segments = 8
+		var mi := MeshInstance3D.new()
+		mi.mesh = cil
+		mi.material_override = m
+		var a := deg_to_rad(18.0 * k)
+		mi.position = Vector3(sin(a) * 0.12 * k, 0, -cos(a) * 0.12 * k + 0.18)
+		mi.rotation = Vector3(PI / 2 - a, 0, 0)
+		n.add_child(mi)
+	return n
 
 func _pedina_attrezzo(v: int, usato: bool, pos: Vector3, lato: float, padre: Node) -> void:
 	var bx := BoxMesh.new()

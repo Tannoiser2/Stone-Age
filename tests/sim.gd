@@ -10,7 +10,10 @@ func _init() -> void:
 	var errori := 0
 	var somme := {}
 	for p in quante:
-		var n := 2 + p % 3
+		var esp := OS.get_environment("ESP") != ""
+		var sb := OS.get_environment("SB") != ""
+		var caso := OS.get_environment("CASO") != ""
+		var n := (2 + p % 4) if esp else (2 + p % 3)
 		var gg: Array = []
 		for i in n:
 			gg.append({"nome": "G%d" % i, "tipo": "ia"})
@@ -19,7 +22,7 @@ func _init() -> void:
 			gg = [{"nome": "Tu", "tipo": "ia"}, {"nome": "Automa", "tipo": "automa"}]
 			n = 2
 		var m := Motore.new()
-		m.nuova({"giocatori": gg, "seme": 1000 + p})
+		m.nuova({"giocatori": gg, "seme": 1000 + p, "esp": esp, "sb": sb})
 		var mosse := 0
 		while m.S["attesa"] != null and m.S["attesa"]["tipo"] != "fine" and mosse < 6000:
 			var az := m.azioni()
@@ -27,7 +30,7 @@ func _init() -> void:
 				print("ERRORE nessuna mossa: ", m.S["attesa"])
 				errori += 1
 				break
-			var a: Dictionary = IA.scegli(m, rng) if (p % 4 != 3) else (m.mossa_automa() if (m.automa(int(m.S["attesa"].get("g", 0))) and m.S["attesa"]["tipo"] == "piazza") else _a_caso(az, rng))
+			var a: Dictionary = IA.scegli(m, rng) if (p % 4 != 3 and not caso) else (m.mossa_automa() if (m.automa(int(m.S["attesa"].get("g", 0))) and m.S["attesa"]["tipo"] == "piazza") else _a_caso(az, rng))
 			if not m.fai(a):
 				print("ERRORE mossa rifiutata: ", a, " ", m.S["attesa"])
 				errori += 1
@@ -63,9 +66,9 @@ func _a_caso(az: Array, rng: RandomNumberGenerator) -> Dictionary:
 
 func _controlla(m: Motore) -> void:
 	for g in m.S["G"]:
-		for r in ["l", "a", "p", "o", "cibo", "liberi"]:
+		for r in ["l", "a", "p", "o", "cibo", "liberi", "d"]:
 			assert(int(g[r]) >= 0, "valore negativo")
-		assert(int(g["lav"]) <= 10 and int(g["campo"]) <= 10)
+		assert(int(g["lav"]) <= 10 and int(g["campo"]) <= 10 and int(g["scambio"]) <= 10)
 		for v in g["attrezzi"]:
 			assert(int(v) <= 4)
 	for l in Dati.RACCOLTA:

@@ -7,7 +7,7 @@ const ALT_SU := 74.0             # barra in alto: round, fasi, carte rimaste, co
 const ALT_GIU := 176.0           # barra di stato in basso: racconto, tiro dei dadi, scelte
 const FASI := {"piazza": "1. Piazzare i lavoratori", "azioni": "2. Usare i lavoratori", "cibo": "3. Sfamare la tribù", "fine": "Fine"}
 const NOMI_BREVI := {"caccia": "Caccia", "foresta": "Foresta", "argilla": "Argilla", "cava": "Pietra", "fiume": "Oro", "attrezzi": "Attrezzi", "capanna": "Capanna", "campo": "Campo",
-	"carta0": "Carta da 1", "carta1": "Carta da 2", "carta2": "Carta da 3", "carta3": "Carta da 4", "edif0": "Tessera 1", "edif1": "Tessera 2", "edif2": "Tessera 3", "edif3": "Tessera 4"}
+	"carta0": "Carta da 1", "carta1": "Carta da 2", "carta2": "Carta da 3", "carta3": "Carta da 4", "edif0": "Tessera 1", "edif1": "Tessera 2", "edif2": "Tessera 3", "edif3": "Tessera 4", "commerciante": "Commerciante", "carta4": "Quinta carta", "edif4": "Capanna 5", "bott24": "Bottega oro", "bott26": "Bottega legno", "bott27": "Bottega legno"}
 const FASI_BREVI := {"piazza": "1. Piazzare", "azioni": "2. Usare", "cibo": "3. Sfamare", "fine": "Fine"}
 const PREMI_DADO := ["1 Legno", "1 Argilla", "1 Pietra", "1 Oro", "1 attrezzo", "+1 cibo a round"]
 
@@ -48,7 +48,10 @@ var paga := {"l": 0, "a": 0, "p": 0, "o": 0}
 var attrezzi_scelti: Array = []
 var scelta_jolly := false
 var avviso_fino := 0.0
-var scelte := {"n": 3, "tipi": ["umano", "ia", "ia", "ia"], "diff": 15, "ia_tv": 0, "host_gioca": false, "due_d": false}
+var scelte := {"n": 3, "tipi": ["umano", "ia", "ia", "ia", "ia"], "diff": 15, "ia_tv": 0, "host_gioca": false, "due_d": false, "esp": false, "sb": false}
+var scambio_dai := ""                  # scambio in corso: cosa si cede (vuoto = si sceglie ancora)
+var scelta_scambio := false
+var scelta_jolly1 := false
 var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
@@ -296,6 +299,7 @@ func _scelta(v: VBoxContainer, titolo: String, voci: Array, attuale, quando: Cal
 	v.add_child(r)
 
 func _menu_solitario() -> void:
+	_ridisegna_menu = _menu_solitario
 	var v := _pagina_menu("Solitario")
 	v.add_child(UI.paragrafo("Tu contro l'Automa di Ricardo Norton, con le regole per due giocatori. L'Automa segue la sua griglia: non raccoglie risorse e non mangia, ma prende carte, capanne e attrezzi senza pagare.", 820, 22))
 	_scelta(v, "Difficoltà", [["Facile", 10], ["Normale", 15], ["Difficile", 20]], scelte["diff"], func(x): scelte["diff"] = x; _menu_solitario())
@@ -303,6 +307,12 @@ func _menu_solitario() -> void:
 	_vista_e_via(v, func(): _avvia({"giocatori": [{"nome": "Tu", "tipo": "umano", "col": 0}, {"nome": "Automa", "tipo": "automa", "col": 1}], "automa_pv": scelte["diff"], "seme": rng.randi()}, "locale"))
 
 func _vista_e_via(v: VBoxContainer, via: Callable, attivo := true) -> void:
+	_scelta(v, "Alla Meta con Stile", [["No", false], ["Sì", true]], scelte["esp"], func(x):
+		scelte["esp"] = x
+		if not x:
+			scelte["n"] = mini(int(scelte["n"]), 4)
+		_ridisegna_menu.call())
+	_scelta(v, "Tessere Spielbox", [["No", false], ["Sì", true]], scelte["sb"], func(x): scelte["sb"] = x; _ridisegna_menu.call())
 	_scelta(v, "Tavolo", [["3D", false], ["2D", true]], scelte["due_d"], func(x): scelte["due_d"] = x; _ridisegna_menu.call())
 	var r := UI.riga(14)
 	r.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -317,7 +327,10 @@ var _ridisegna_menu: Callable = func(): pass
 func _menu_locale() -> void:
 	_ridisegna_menu = _menu_locale
 	var v := _pagina_menu("Partita su questo schermo")
-	_scelta(v, "Giocatori", [["2", 2], ["3", 3], ["4", 4]], scelte["n"], func(x): scelte["n"] = x; _menu_locale())
+	var quanti := [["2", 2], ["3", 3], ["4", 4]]
+	if scelte["esp"]:
+		quanti.append(["5", 5])
+	_scelta(v, "Giocatori", quanti, scelte["n"], func(x): scelte["n"] = x; _menu_locale())
 	for i in int(scelte["n"]):
 		var idx: int = i
 		_scelta(v, "Tribù dei %s" % Dati.NOMI_COLORI[i], [["Persona", "umano"], ["IA", "ia"]], scelte["tipi"][i], func(x): scelte["tipi"][idx] = x; _menu_locale())
@@ -364,14 +377,15 @@ func _lobby() -> void:
 	c.add_child(UI.paragrafo("Entrati: %s" % (", ".join(nomi) if not nomi.is_empty() else "nessuno, per ora"), 660, 24, UI.OCRA))
 	var umani: int = lobby.size() + (1 if scelte["host_gioca"] else 0)
 	_scelta(v, "Gioco anch'io da qui", [["No", false], ["Sì", true]], scelte["host_gioca"], func(x): scelte["host_gioca"] = x; _lobby())
+	var mx := 5 if scelte["esp"] else 4
 	var voci: Array = []
-	for k in range(0, 4):
-		if umani + k <= 4:
+	for k in range(0, mx):
+		if umani + k <= mx:
 			voci.append([str(k), k])
-	scelte["ia_tv"] = mini(int(scelte["ia_tv"]), maxi(0, 4 - umani))
+	scelte["ia_tv"] = mini(int(scelte["ia_tv"]), maxi(0, mx - umani))
 	_scelta(v, "Tribù guidate dall'IA", voci, scelte["ia_tv"], func(x): scelte["ia_tv"] = x; _lobby())
 	var tot: int = umani + int(scelte["ia_tv"])
-	_vista_e_via(v, _avvia_tv, lobby.size() >= 1 and tot >= 2 and tot <= 4)
+	_vista_e_via(v, _avvia_tv, lobby.size() >= 1 and tot >= 2 and tot <= mx)
 
 func _avvia_tv() -> void:
 	var gg: Array = []
@@ -420,6 +434,8 @@ const REGOLE := [
 	["Il round", "Ogni round ha tre fasi.\n\n1. Piazzare: a turno ognuno mette uno o più lavoratori in UN luogo. Si continua finché tutti i lavoratori sono piazzati. Non si può tornare in un luogo dove si è già piazzato nello stesso round.\n\n2. Usare: cominciando dal primo giocatore, ognuno riprende tutti i suoi lavoratori nell'ordine che vuole e fa l'azione di ogni luogo.\n\n3. Sfamare: ogni tribù riceve il cibo del suo campo e paga 1 cibo per lavoratore. Chi non ne ha abbastanza paga la differenza in risorse, oppure perde 10 punti."],
 	["I luoghi", "Caccia (senza limite), Foresta, Cava di argilla, Cava di pietra, Fiume (7 posti ciascuno): tira un dado per lavoratore e dividi il totale per 2 (cibo), 3 (legno), 4 (argilla), 5 (pietra), 6 (oro). Gli attrezzi si sommano al tiro, ognuno una volta per round.\n\nCampo (1): +1 cibo a ogni round. Fabbricante di attrezzi (1): un attrezzo in più. Capanna (2 lavoratori): un lavoratore in più dal prossimo round.\n\nCarte Civiltà (1): costano 1, 2, 3 o 4 risorse a scelta. Tessere Capanna (1): paga le risorse indicate e prendi i punti.\n\nIn 2 e 3 giocatori: solo due fra Campo, Attrezzi e Capanna si possono occupare in un round; in ogni luogo di raccolta (non la caccia) possono stare al massimo 1 tribù (in 2) o 2 tribù (in 3)."],
 	["Carte e fine", "Ogni carta dà subito il premio in alto e a fine partita i punti in basso.\n\nCarte verdi: numero di culture diverse moltiplicato per se stesso (8 culture = 64 punti); i doppioni formano una seconda serie.\n\nCarte color sabbia: le figure disegnate moltiplicano i contadini per il livello del cibo, i fabbricanti per la somma degli attrezzi, i costruttori per le capanne costruite, gli sciamani per i lavoratori.\n\nLa partita finisce subito quando non ci sono più carte per riempire i 4 posti, oppure alla fine del round in cui una pila di capanne si esaurisce. Ogni risorsa rimasta vale 1 punto. In parità vince chi ha di più fra cibo a round, attrezzi e lavoratori."],
+	["Alla Meta con Stile", "Espansione per 2-5 giocatori; tutto il resto resta come nel gioco base.\n\nMonili: denti e anelli (un anello vale 3 denti; qui si contano solo i denti). Non sono risorse né cibo e a fine partita non valgono punti. Ogni tribù comincia con 1 dente.\n\nCaccia: per ogni 2 del tiro prendi 1 cibo oppure 1 dente, come preferisci.\n\nCommerciante (2 lavoratori): 2 denti e due caselle avanti sulla lastra degli scambi.\n\nQuinta carta: si paga con 3 denti; con altri 3 denti peschi anche una carta coperta, che conta solo a fine partita.\n\nScambi, una volta per round mentre paghi una carta o una capanna: caselle 1-3 cedi 2 cose per 1, caselle 4-8 una per una, caselle 9-10 una per 2 (denti e risorse valgono uguale).\n\nIn 4 si possono occupare solo 3 fra Attrezzi, Campo, Capanna e Commerciante; in 2 e 3 solo 2. Le pile di capanne sono tante quanti i giocatori e la partita finisce anche quando non ci sono carte per i 5 posti."],
+	["Nuove carte e capanne", "Carte verdi: la nona cultura è la Gioielleria (9 culture = 81 punti). Carte sabbia: i Commercianti moltiplicano la casella raggiunta sulla lastra degli scambi.\n\nNuovi premi: dadi dell'espansione (1 = 2 cibo, 2 = 2 denti, 3 = una risorsa a scelta, 4 = una carta coperta, 5 = +1 sulla lastra, 6 = un lavoratore), +1 sulla lastra con 2 denti, oro e pietra, 5 cibo, una risorsa a scelta.\n\nCapanne nuove: 4 punti per dente (da 1 a 4 denti); capanna con carta coperta; capanna della festa con un dado a testa; botteghe del legno (1 legno ogni 2) e dell'oro (1 oro ogni 5), dove dal round dopo puoi mandare fino a 3 tuoi lavoratori.\n\nTessere Spielbox (opzione a parte): Segheria, Fornace e Fabbrica di pietre danno 1 risorsa all'inizio della seconda fase di ogni round; Asilo un lavoratore, Laboratorio un attrezzo, Serra +1 al campo."],
 	["Come si gioca qui", "Tocca un luogo evidenziato dall'anello giallo per mandarci i lavoratori; se servono, scegli quanti. Nella fase 2 tocca i tuoi luoghi (o i pulsanti in basso) per farli lavorare.\n\nTavolo 3D: trascina per spostarti, rotella o pizzico con due dita per lo zoom, tasto destro o rotazione con due dita per girare. Il pulsante 2D mostra il tabellone piatto dall'alto.\n\nTocca il riquadro di una tribù a sinistra per vedere le sue carte, le capanne e i punti previsti.\n\nCon la TV: apri la stanza, i giocatori inquadrano il codice QR e decidono dal telefono; chi ha un computer o un iPad può entrare con il gioco completo."],
 ]
 
@@ -545,7 +561,19 @@ func _menu_telefono() -> Dictionary:
 		return {"tipo": "fine", "classifica": att["classifica"], "motivo": att["motivo"]}
 	var gi := int(att["g"])
 	var g: Dictionary = m.S["G"][gi]
-	var d := {"tipo": att["tipo"], "g": gi, "uid": str(remoti.get(gi, "")), "chi": g["nome"], "titolo": _titolo(att), "jolly": int(g["jolly"]) > 0 and att["tipo"] in ["attiva", "carta", "edif", "cibo"]}
+	var d := {"tipo": att["tipo"], "g": gi, "uid": str(remoti.get(gi, "")), "chi": g["nome"], "titolo": _titolo(att), "jolly": int(g["jolly"]) > 0 and att["tipo"] in ["attiva", "carta", "edif", "cibo"],
+		"jolly1": int(g.get("jolly1", 0)) > 0 and att["tipo"] in ["attiva", "carta", "edif", "cibo"]}
+	if att["tipo"] == "carta" and int(att.get("slot", 0)) == 4:
+		var op: Array = []
+		for a in m.azioni():
+			if a["t"] == "paga":
+				op.append({"t": "Prendi la carta (3 denti)" if str(a["p"]).length() == 3 else "Prendi e pesca una carta coperta (6 denti)", "a": a, "img": "carte/c%d.jpg" % int(att["id"])})
+			elif a["t"] == "scambia":
+				op.append({"t": "Scambia: cedi %s, ricevi %s" % [Motore.nomi_merce(a["dai"]), Motore.nomi_merce(a["prendi"])], "a": a})
+		op.append({"t": "Rinuncia", "a": {"t": "lascia"}})
+		d["tipo"] = "scelta"
+		d["op"] = op
+		return d
 	match str(att["tipo"]):
 		"piazza":
 			var pp: Array = []
@@ -573,6 +601,14 @@ func _menu_telefono() -> Dictionary:
 					op.append(a["p"])
 			d["opzioni"] = op
 			d["ho"] = {"l": g["l"], "a": g["a"], "p": g["p"], "o": g["o"]}
+			if m.esp() and att["tipo"] == "edif":
+				d["ho"]["d"] = g["d"]
+			# gli scambi dal telefono: elenco pronto da toccare
+			var sc: Array = []
+			for x in m.scambi(g):
+				sc.append({"t": "Cedi %s, ricevi %s" % [Motore.nomi_merce(x["dai"]), Motore.nomi_merce(x["prendi"])], "a": x})
+			if att["tipo"] != "cibo" and sc.size() <= 40:
+				d["scambi"] = sc
 			if att["tipo"] == "carta":
 				d["img"] = "carte/c%d.jpg" % int(att["id"])
 				d["testo"] = Dati.testo_carta(int(att["id"]))
@@ -586,9 +622,15 @@ func _menu_telefono() -> Dictionary:
 				d["no"] = "Perdi %d punti" % int(m.S["fame"])
 		"dado":
 			var op: Array = []
+			var esp_tab: bool = m.S["coda"] != null and str(m.S["coda"].get("tab", "")) == "esp"
 			for a in m.azioni():
 				if a["t"] == "dado":
-					op.append({"t": "Dado %d: %s" % [a["v"], PREMI_DADO[int(a["v"]) - 1]], "a": a})
+					op.append({"t": "Dado %d: %s" % [a["v"], Dati.NOMI_FACCE_ESP[Dati.FACCE_ESP[int(a["v"]) - 1]] if esp_tab else PREMI_DADO[int(a["v"]) - 1]], "a": a})
+			d["op"] = op
+		"monili":
+			var op: Array = []
+			for a in m.azioni():
+				op.append({"t": "Solo cibo" if int(a["k"]) == 0 else "%d dent%s e %d cibo" % [int(a["k"]), "e" if int(a["k"]) == 1 else "i", int(att["n"]) - int(a["k"])], "a": a})
 			d["op"] = op
 	return d
 
@@ -602,6 +644,11 @@ func _img_luogo(l: String) -> String:
 # ================================================================== partita
 func _avvia(cfg: Dictionary, come: String) -> void:
 	modo = come
+	if not cfg.has("esp"):
+		cfg["esp"] = scelte["esp"] and cfg["giocatori"].size() <= 5
+		cfg["sb"] = scelte["sb"]
+	if cfg["giocatori"].size() > 4:
+		cfg["esp"] = true
 	m = Motore.new()
 	m.nuova(cfg)
 	contatore = 0
@@ -669,6 +716,9 @@ func _umano_qui(gi: int) -> bool:
 	return not remoti.has(gi)
 
 func _fai(a: Dictionary) -> void:
+	scelta_scambio = false
+	scelta_jolly1 = false
+	scambio_dai = ""
 	if occupato or m == null:
 		return
 	if modo == "ospite":
@@ -791,12 +841,31 @@ func _anima(eventi: Array) -> void:
 				avviso("%s: campo migliorato" % nome, 1.2)
 				await attendi(0.5)
 			"dadi_carta":
-				var dur := mostra_tiro("%s tira i dadi della carta: uno a testa" % nome, e["d"], Dati.COLORI[int(m.S["G"][gi]["col"])].lightened(0.45))
+				var dur := mostra_tiro("%s tira i dadi: uno a testa" % nome, e["d"], Dati.COLORI[int(m.S["G"][gi]["col"])].lightened(0.45))
 				await get_tree().create_timer(dur).timeout
 				await attendi(0.9)
 			"dado":
-				avviso("%s prende il dado %d: %s" % [nome, int(e["v"]), PREMI_DADO[int(e["v"]) - 1]], 1.5)
+				var premio: String = Dati.NOMI_FACCE_ESP[Dati.FACCE_ESP[int(e["v"]) - 1]] if str(e.get("tab", "")) == "esp" else PREMI_DADO[int(e["v"]) - 1]
+				avviso("%s prende il dado %d: %s" % [nome, int(e["v"]), premio], 1.5)
 				await attendi(0.9)
+			"scambio":
+				avviso("%s: +%d sulla lastra degli scambi (casella %d)" % [nome, int(e["n"]), int(m.S["G"][gi]["scambio"])], 1.3)
+				tavolo.aggiorna(m.S, true)
+				await attendi(0.6)
+			"monili":
+				avviso("%s tiene %d dent%s invece del cibo" % [nome, int(e["k"]), "e" if int(e["k"]) == 1 else "i"], 1.3)
+				tavolo.aggiorna(m.S, true)
+				await attendi(0.6)
+			"scambiato":
+				avviso("%s scambia %s con %s" % [nome, Motore.nomi_merce(str(e["dai"])), Motore.nomi_merce(str(e["prendi"]))], 1.4)
+				tavolo.aggiorna(m.S, true)
+				await attendi(0.6)
+			"prodotto":
+				avviso("%s: 1 %s dalla sua capanna" % [nome, Dati.NOME_RIS[str(e["ris"])]], 1.0)
+				await attendi(0.3)
+			"carta_extra":
+				avviso("%s pesca una carta Civiltà coperta" % nome, 1.2)
+				await attendi(0.5)
 			"cibo":
 				var come: String = str(e["come"])
 				avviso("%s %s" % [nome, "sfama la tribù" if come == "ok" else ("paga in risorse" if come == "risorse" else "resta senza cibo: -%d punti" % int(m.S["fame"]))], 1.3)
@@ -903,8 +972,12 @@ func _pannelli() -> void:
 		var pl := Plancia.new()
 		pl.g = g
 		pl.colore = col
+		pl.esp = m.esp()
 		pl.in_piazzamento = m.S["fase"] == "piazza"
-		pl.custom_minimum_size = Vector2(_lato() - 30, (_lato() - 30) * 950.0 / 1400.0)
+		# con tre tribù per lato la plancia si accorcia, così le carte restano dentro lo schermo
+		var per_lato := int(ceil(n / 2.0))
+		var alt_max := (1080.0 - ALT_SU - ALT_GIU) / per_lato - 110.0
+		pl.custom_minimum_size = Vector2(_lato() - 30, minf((_lato() - 30) * 950.0 / 1400.0, alt_max))
 		v.add_child(pl)
 		# sotto la plancia: le carte Civiltà prese, in piccolo
 		var carte: Array = g["carte"].duplicate()
@@ -916,7 +989,7 @@ func _pannelli() -> void:
 		gr.add_theme_constant_override("h_separation", 3)
 		gr.add_theme_constant_override("v_separation", 3)
 		gr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		for k in mini(carte.size(), per_riga * 2):
+		for k in mini(carte.size(), per_riga * (1 if per_lato >= 3 else 2)):
 			gr.add_child(UI.immagine("res://assets/img/carte/c%d.jpg" % int(carte[k]), Vector2(lc, lc * 1.5)))
 		v.add_child(gr)
 		(box_sx if i < int(ceil(n / 2.0)) else box_dx).add_child(p)
@@ -925,6 +998,7 @@ func _pannelli() -> void:
 ## La plancia del giocatore con il disegno originale e sopra le sue cose: lavoratori, cibo, risorse, attrezzi, capanne, carte.
 class Plancia extends Control:
 	var g: Dictionary
+	var esp := false
 	var colore := Color.WHITE
 	var in_piazzamento := false
 
@@ -983,6 +1057,17 @@ class Plancia extends Control:
 			_numero(o + Vector2(785, 95) * k, str(nc), px)
 		if int(g["jolly"]) > 0:
 			_numero(o + Vector2(785, 215) * k, "2 a scelta", int(px * 0.6), Color(0.7, 1, 0.6))
+		if int(g.get("jolly1", 0)) > 0:
+			_numero(o + Vector2(785, 262) * k, "%d a scelta" % int(g["jolly1"]), int(px * 0.6), Color(0.7, 1, 0.6))
+		if g.has("scambio") and (int(g["d"]) > 0 or int(g["scambio"]) > 0 or esp):
+			# denti e casella degli scambi, in alto a destra
+			var ic := o + Vector2(1010, 80) * k
+			draw_colored_polygon(PackedVector2Array([ic + Vector2(-14, -40) * k, ic + Vector2(8, -42) * k, ic + Vector2(22, 0) * k, ic + Vector2(10, 40) * k, ic + Vector2(-6, 44) * k, ic + Vector2(0, 0) * k]), Color(0.95, 0.92, 0.84))
+			_numero(ic + Vector2(80, 0) * k, str(int(g["d"])), px)
+			var sc := o + Vector2(1010, 200) * k
+			draw_rect(Rect2(sc - Vector2(40, 32) * k, Vector2(80, 64) * k), Color(0.62, 0.62, 0.64))
+			draw_rect(Rect2(sc - Vector2(40, 32) * k, Vector2(80, 64) * k), Color(0.2, 0.12, 0.05), false, 2.0)
+			_numero(sc + Vector2(80, 0) * k, str(int(g["scambio"])), px, Color(1, 0.9, 0.5))
 
 func _titolo(att: Dictionary) -> String:
 	var gi := int(att.get("g", 0))
@@ -991,7 +1076,8 @@ func _titolo(att: Dictionary) -> String:
 		"piazza": return "%s: manda i lavoratori in un luogo (%d liberi)" % [nome, int(m.S["G"][gi]["liberi"])]
 		"attiva": return "%s: scegli quale luogo usare" % nome
 		"attrezzi": return "%s: tiro per %s, totale %d. Usi gli attrezzi?" % [nome, Dati.NOME_RIS[str(att["ris"])], int(att["somma"])]
-		"carta": return "%s: paga %d risorse per la carta" % [nome, int(att["costo"])]
+		"carta": return ("%s: la quinta carta costa 3 denti" % nome) if int(att["slot"]) == 4 else "%s: paga %d risorse per la carta" % [nome, int(att["costo"])]
+		"monili": return "%s: %d cibo dalla caccia. Quanti denti al posto del cibo?" % [nome, int(att["n"])]
 		"edif": return "%s: paga la capanna" % nome
 		"dado": return "%s: scegli un dado" % nome
 		"cibo": return "%s: mancano %d cibo" % [nome, int(att["manca"])]
@@ -1021,6 +1107,12 @@ func _scelte() -> void:
 	if scelta_jolly:
 		_scelte_jolly()
 		return
+	if scelta_jolly1:
+		_scelte_jolly1()
+		return
+	if scelta_scambio:
+		_scelte_scambio(g)
+		return
 	match str(att["tipo"]):
 		"piazza":
 			var pp := m.posti()
@@ -1047,7 +1139,27 @@ func _scelte() -> void:
 		"attrezzi":
 			_scelte_attrezzi(att, g)
 		"carta":
-			_scheda_paga(att, g, "res://assets/img/carte/c%d.jpg" % int(att["id"]), Dati.testo_carta(int(att["id"])), "Prendi la carta", "Rinuncia", {"t": "lascia"}, false)
+			if int(att["slot"]) == 4:
+				_scheda_quinta(att, g)
+			else:
+				_scheda_paga(att, g, "res://assets/img/carte/c%d.jpg" % int(att["id"]), Dati.testo_carta(int(att["id"])), "Prendi la carta", "Rinuncia", {"t": "lascia"}, false)
+		"monili":
+			for a in m.azioni():
+				var k := int(a["k"])
+				var aa: Dictionary = a
+				var b := UI.bottone("", func(): _fai(aa), 96 if k > 0 else 140, 22, UI.OCRA if k == 0 else UI.CREMA)
+				var h := UI.riga(4)
+				h.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+				h.grow_horizontal = Control.GROW_DIRECTION_BOTH
+				h.grow_vertical = Control.GROW_DIRECTION_BOTH
+				h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				if k == 0:
+					var t := UI.testo("Solo cibo", 22, UI.SCURO, true)
+					h.add_child(t)
+				else:
+					h.add_child(UI.gettone("d", str(k), 24, 30, UI.SCURO))
+				b.add_child(h)
+				box_azioni.add_child(b)
 		"edif":
 			_scheda_paga(att, g, "res://assets/img/edifici/e%d.jpg" % int(Dati.EDIFICI[int(att["id"])][0]), Dati.testo_edificio(int(att["id"])), "Costruisci", "Rinuncia", {"t": "lascia"}, true)
 		"cibo":
@@ -1062,7 +1174,13 @@ func _scheda_dadi(att: Dictionary) -> void:
 	var v := UI.colonna(8)
 	scheda.add_child(v)
 	v.add_child(UI.testo("Dadi della carta: scegline uno", 28, UI.OCRA, true))
-	var icone := ["l", "a", "p", "o", "attrezzo", "campo"]
+	var esp_tab: bool = m.S["coda"] != null and str(m.S["coda"].get("tab", "")) == "esp"
+	var icone := ["cibo", "d", "jolly", "carta", "scambio", "lav"] if esp_tab else ["l", "a", "p", "o", "attrezzo", "campo"]
+	var premi: Array = []
+	for f in Dati.FACCE_ESP:
+		premi.append(Dati.NOMI_FACCE_ESP[f])
+	if not esp_tab:
+		premi = PREMI_DADO
 	var scelti := {}
 	for a in m.azioni():
 		if a["t"] == "dado":
@@ -1086,8 +1204,8 @@ func _scheda_dadi(att: Dictionary) -> void:
 		ic.tipo = icone[d - 1]
 		ic.custom_minimum_size = Vector2(52, 52)
 		r.add_child(ic)
-		var t := UI.testo(PREMI_DADO[d - 1], 26)
-		t.custom_minimum_size.x = 220
+		var t := UI.testo(premi[d - 1], 26)
+		t.custom_minimum_size.x = 250
 		r.add_child(t)
 		r.add_child(UI.bottone("Prendi", func(): _fai(az), 150, 24))
 		v.add_child(r)
@@ -1095,6 +1213,77 @@ func _scheda_dadi(att: Dictionary) -> void:
 func _bottone_jolly(g: Dictionary) -> void:
 	if int(g["jolly"]) > 0:
 		box_azioni.add_child(UI.bottone("Usa le 2 risorse a scelta", func(): scelta_jolly = true; _scelte(), 290, 21, UI.VERDE.lightened(0.25)))
+	if int(g.get("jolly1", 0)) > 0:
+		box_azioni.add_child(UI.bottone("Usa la risorsa a scelta", func(): scelta_jolly1 = true; _scelte(), 270, 21, UI.VERDE.lightened(0.25)))
+	var att: Dictionary = m.S["attesa"]
+	if att["tipo"] in ["carta", "edif"] and not m.scambi(g).is_empty():
+		var rp := Dati.rapporto_scambio(int(g["scambio"]))
+		box_azioni.add_child(UI.bottone("Scambia (%d per %d)" % [rp[0], rp[1]], func(): scelta_scambio = true; scambio_dai = ""; _scelte(), 230, 21, UI.OCRA.lightened(0.2)))
+
+## Pulsante con le icone di un gruppo di merci («lla» = 2 legno e 1 argilla; d = dente).
+func _bottone_merce(x: String, azione: Callable, larg := 110) -> Button:
+	var b := UI.bottone("", azione, larg, 22, UI.CREMA)
+	var h := UI.riga(2)
+	h.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	h.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	h.grow_vertical = Control.GROW_DIRECTION_BOTH
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for ch in x:
+		var ic := UI.Icona.new()
+		ic.tipo = ch
+		ic.custom_minimum_size = Vector2(32, 32)
+		h.add_child(ic)
+	b.add_child(h)
+	return b
+
+func _scelte_jolly1() -> void:
+	lab_messaggio.text = "Risorsa a scelta: quale prendi?"
+	for r in Dati.RIS:
+		var rr: String = r
+		box_azioni.add_child(_bottone_merce(r, func(): scelta_jolly1 = false; _fai({"t": "jolly1", "r": rr}), 80))
+	box_azioni.add_child(UI.bottone("Annulla", func(): scelta_jolly1 = false; _scelte(), 120, 21, UI.GRIGIO))
+
+## Lo scambio in due passi: prima cosa cedi, poi cosa ricevi.
+func _scelte_scambio(g: Dictionary) -> void:
+	var sc := m.scambi(g)
+	if sc.is_empty():
+		scelta_scambio = false
+		_scelte()
+		return
+	if scambio_dai == "":
+		lab_messaggio.text = "Scambio: cosa cedi?"
+		var visti := {}
+		for x in sc:
+			if not visti.has(x["dai"]):
+				visti[x["dai"]] = true
+				var d: String = x["dai"]
+				box_azioni.add_child(_bottone_merce(d, func(): scambio_dai = d; _scelte(), 60 + 36 * d.length()))
+	else:
+		lab_messaggio.text = "Cedi %s: cosa ricevi?" % Motore.nomi_merce(scambio_dai)
+		for x in sc:
+			if x["dai"] == scambio_dai:
+				var xx: Dictionary = x
+				box_azioni.add_child(_bottone_merce(x["prendi"], func(): scelta_scambio = false; scambio_dai = ""; _fai(xx), 60 + 36 * str(x["prendi"]).length()))
+	box_azioni.add_child(UI.bottone("Annulla", func(): scelta_scambio = false; scambio_dai = ""; _scelte(), 120, 21, UI.GRIGIO))
+
+## La quinta carta: 3 denti, oppure 6 per pescarne anche una coperta.
+func _scheda_quinta(att: Dictionary, g: Dictionary) -> void:
+	UI.svuota(scheda)
+	scheda.visible = true
+	var r := UI.riga(16)
+	scheda.add_child(r)
+	r.add_child(UI.immagine("res://assets/img/carte/c%d.jpg" % int(att["id"]), Vector2(250, 375)))
+	var c := UI.colonna(8)
+	r.add_child(c)
+	c.add_child(UI.paragrafo(Dati.testo_carta(int(att["id"])), 380, 22))
+	c.add_child(UI.gettone("d", "Hai %d denti" % int(g["d"]), 24, 32))
+	c.add_child(UI.paragrafo("Con altri 3 denti peschi anche una carta coperta: conta solo a fine partita.", 380, 20, UI.GRIGIO))
+	for a in m.azioni():
+		if a["t"] == "paga":
+			var aa: Dictionary = a
+			box_azioni.add_child(UI.bottone("Prendi la carta (3 denti)" if str(a["p"]).length() == 3 else "Prendi e pesca (6 denti)", func(): _fai(aa), 300, 22))
+	box_azioni.add_child(UI.bottone("Rinuncia", func(): _fai({"t": "lascia"}), 180, 22, UI.CREMA))
+	_bottone_jolly(g)
 
 func _scelte_jolly() -> void:
 	lab_messaggio.text = "Carta delle 2 risorse: quali prendi?"
@@ -1150,12 +1339,12 @@ func _scheda_paga(att: Dictionary, g: Dictionary, immagine: String, testo: Strin
 	var chiave := "%d_%s_%d_%d" % [contatore, att["tipo"], int(g["jolly"]), Motore.conta("").size()]
 	if scheda.get_meta("chiave", "") != chiave:
 		scheda.set_meta("chiave", chiave)
-		paga = {"l": 0, "a": 0, "p": 0, "o": 0}
+		paga = {"l": 0, "a": 0, "p": 0, "o": 0, "d": 0}
 		if not opzioni.is_empty():
 			var scelta: String = opzioni[0]
 			for o in opzioni:
-				var vo := Dati.punti_paga(Motore.conta(o))
-				var vs := Dati.punti_paga(Motore.conta(scelta))
+				var vo: int = Dati.punti_paga(Motore.conta(str(o))) + str(o).count("d") * 4
+				var vs: int = Dati.punti_paga(Motore.conta(scelta)) + scelta.count("d") * 4
 				if (massimo and vo > vs) or (not massimo and vo < vs):
 					scelta = o
 			paga = Motore.conta(scelta)
@@ -1168,9 +1357,12 @@ func _scheda_paga(att: Dictionary, g: Dictionary, immagine: String, testo: Strin
 	var c := UI.colonna(8)
 	r.add_child(c)
 	c.add_child(UI.paragrafo(testo, 380, 22))
-	var attuale := "l".repeat(paga["l"]) + "a".repeat(paga["a"]) + "p".repeat(paga["p"]) + "o".repeat(paga["o"])
-	for rr in Dati.RIS:
-		if int(g[rr]) <= 0:
+	var attuale := "l".repeat(paga["l"]) + "a".repeat(paga["a"]) + "p".repeat(paga["p"]) + "o".repeat(paga["o"]) + "d".repeat(paga.get("d", 0))
+	var tipi := Dati.RIS.duplicate()
+	if m.esp() and att["tipo"] == "edif":
+		tipi.append("d")
+	for rr in tipi:
+		if int(g.get(rr, 0)) <= 0:
 			continue
 		var riga := UI.riga(8)
 		var res: String = rr
@@ -1182,7 +1374,7 @@ func _scheda_paga(att: Dictionary, g: Dictionary, immagine: String, testo: Strin
 		c.add_child(riga)
 	var ok: bool = opzioni.has(attuale)
 	if att["tipo"] == "edif" and ok:
-		c.add_child(UI.testo("Vale %d punti" % Dati.punti_paga(paga), 24, UI.OCRA))
+		c.add_child(UI.testo("Vale %d punti" % m.punti_edificio(int(att["id"]), attuale), 24, UI.OCRA))
 	elif not ok:
 		c.add_child(UI.paragrafo("Scegli le risorse giuste con + e -." if not opzioni.is_empty() else "Non hai le risorse che servono.", 380, 20, UI.ARGILLA.lightened(0.3)))
 	var b := UI.bottone(si, func(): _fai({"t": "paga", "p": attuale}), 250, 24)
@@ -1233,8 +1425,9 @@ func _chiedi_menu() -> void:
 	v.add_child(r)
 
 const COL_VOCI := {"percorso": Color(0.62, 0.40, 0.18), "risorse": Color(0.55, 0.57, 0.62), "verdi": Color(0.36, 0.62, 0.25),
-	"contadini": Color(0.90, 0.75, 0.30), "attrezzi": Color(0.80, 0.42, 0.14), "costruttori": Color(0.72, 0.52, 0.28), "sciamani": Color(0.60, 0.36, 0.66)}
-const NOMI_VOCI := {"percorso": "Percorso", "risorse": "Risorse", "verdi": "Carte verdi", "contadini": "Contadini", "attrezzi": "Fabbricanti", "costruttori": "Costruttori", "sciamani": "Sciamani"}
+	"contadini": Color(0.90, 0.75, 0.30), "attrezzi": Color(0.80, 0.42, 0.14), "costruttori": Color(0.72, 0.52, 0.28), "sciamani": Color(0.60, 0.36, 0.66),
+	"commercianti": Color(0.30, 0.62, 0.72)}
+const NOMI_VOCI := {"percorso": "Percorso", "risorse": "Risorse", "verdi": "Carte verdi", "contadini": "Contadini", "attrezzi": "Fabbricanti", "costruttori": "Costruttori", "sciamani": "Sciamani", "commercianti": "Commercianti"}
 
 ## Un riquadro della scheda: titolo colorato, carte di quel tipo, conto con le icone, punti in grande.
 func _tessera_punti(titolo: String, col: Color, carte: Array, conto: Array, punti: int, larg: float) -> PanelContainer:
@@ -1304,7 +1497,7 @@ func _villaggio(gi: int) -> void:
 	v.add_child(testa)
 	var pt := m.punteggio(gi)
 	var mo: Dictionary = pt["molt"]
-	var per_tipo := {"verdi": [], "contadino": [], "attrezzi": [], "costruttore": [], "sciamano": []}
+	var per_tipo := {"verdi": [], "contadino": [], "attrezzi": [], "costruttore": [], "sciamano": [], "commerciante": []}
 	var carte: Array = g["carte"].duplicate()
 	carte.sort_custom(func(a, b): return _ordine_carta(int(a)) < _ordine_carta(int(b)))
 	for id in carte:
@@ -1316,17 +1509,20 @@ func _villaggio(gi: int) -> void:
 	var conto_v: Array = ["%d culture: %d x %d" % [nv, nv, nv]]
 	if doppie > 0:
 		conto_v = ["%d x %d, più i doppioni" % [nv, nv]]
-	riga.add_child(_tessera_punti("Carte verdi", COL_VOCI["verdi"], per_tipo["verdi"], conto_v, int(pt["verdi"]), 400))
-	riga.add_child(_tessera_punti("Contadini", COL_VOCI["contadini"], per_tipo["contadino"], [str(int(mo["contadino"])), "x", "@campo", str(int(g["campo"]))], int(pt["contadini"]), 258))
-	riga.add_child(_tessera_punti("Fabbricanti", COL_VOCI["attrezzi"], per_tipo["attrezzi"], [str(int(mo["attrezzi"])), "x", "@attrezzo", str(m.somma_attrezzi(g))], int(pt["attrezzi"]), 258))
-	riga.add_child(_tessera_punti("Costruttori", COL_VOCI["costruttori"], per_tipo["costruttore"], [str(int(mo["costruttore"])), "x", "@capanna", str(g["edifici"].size())], int(pt["costruttori"]), 258))
-	riga.add_child(_tessera_punti("Sciamani", COL_VOCI["sciamani"], per_tipo["sciamano"], [str(int(mo["sciamano"])), "x", "@lav", str(int(g["lav"]))], int(pt["sciamani"]), 258))
+	var lt := 228 if m.esp() else 258
+	riga.add_child(_tessera_punti("Carte verdi", COL_VOCI["verdi"], per_tipo["verdi"], conto_v, int(pt["verdi"]), 360 if m.esp() else 400))
+	riga.add_child(_tessera_punti("Contadini", COL_VOCI["contadini"], per_tipo["contadino"], [str(int(mo["contadino"])), "x", "@campo", str(int(g["campo"]))], int(pt["contadini"]), lt))
+	riga.add_child(_tessera_punti("Fabbricanti", COL_VOCI["attrezzi"], per_tipo["attrezzi"], [str(int(mo["attrezzi"])), "x", "@attrezzo", str(m.somma_attrezzi(g))], int(pt["attrezzi"]), lt))
+	riga.add_child(_tessera_punti("Costruttori", COL_VOCI["costruttori"], per_tipo["costruttore"], [str(int(mo["costruttore"])), "x", "@capanna", str(g["edifici"].size())], int(pt["costruttori"]), lt))
+	riga.add_child(_tessera_punti("Sciamani", COL_VOCI["sciamani"], per_tipo["sciamano"], [str(int(mo["sciamano"])), "x", "@lav", str(int(g["lav"]))], int(pt["sciamani"]), lt))
+	if m.esp():
+		riga.add_child(_tessera_punti("Commercianti", COL_VOCI["commercianti"], per_tipo["commerciante"], [str(int(mo["commerciante"])), "x", "@scambio", str(int(g["scambio"]))], int(pt["commercianti"]), lt))
 	v.add_child(riga)
-	v.add_child(UI.paragrafo("Il primo numero è quante figure hai sulle carte; il secondo è il livello del cibo, la somma degli attrezzi, le capanne costruite o i lavoratori.", 1440, 19, UI.GRIGIO))
+	v.add_child(UI.paragrafo("Il primo numero è quante figure hai sulle carte; il secondo è il livello del cibo, la somma degli attrezzi, le capanne costruite, i lavoratori%s." % (" o la casella sulla lastra degli scambi" if m.esp() else " o"), 1440, 19, UI.GRIGIO))
 	# la somma: percorso + risorse + carte = totale di oggi
 	var somma := UI.riga(18)
 	somma.alignment = BoxContainer.ALIGNMENT_CENTER
-	var dalle_carte := int(pt["verdi"]) + int(pt["contadini"]) + int(pt["attrezzi"]) + int(pt["costruttori"]) + int(pt["sciamani"])
+	var dalle_carte := int(pt["verdi"]) + int(pt["contadini"]) + int(pt["attrezzi"]) + int(pt["costruttori"]) + int(pt["sciamani"]) + int(pt.get("commercianti", 0))
 	var voci := [["Sul percorso", int(pt["percorso"]), UI.CREMA], ["+", -1, UI.GRIGIO], ["Risorse rimaste", int(pt["risorse"]), UI.CREMA], ["+", -1, UI.GRIGIO], ["Dalle carte", dalle_carte, UI.CREMA], ["=", -1, UI.GRIGIO], ["Totale oggi", int(pt["totale"]), UI.OCRA]]
 	for vo in voci:
 		if int(vo[1]) < 0:
@@ -1379,13 +1575,17 @@ func _fine() -> void:
 		massimo = maxi(massimo, int(c["totale"]))
 	var riga := UI.riga(16)
 	riga.alignment = BoxContainer.ALIGNMENT_CENTER
-	var posti := ["1° posto", "2° posto", "3° posto", "4° posto"]
+	var posti := ["1° posto", "2° posto", "3° posto", "4° posto", "5° posto"]
+	var voci_fine: Array = COL_VOCI.keys()
+	if not m.esp():
+		voci_fine.erase("commercianti")
+	var larg_p := 300 if cl.size() >= 5 else 330
 	for i in cl.size():
 		var c: Dictionary = cl[i]
 		var col: Color = Dati.COLORI[int(m.S["G"][int(c["g"])]["col"])]
 		var pc := PanelContainer.new()
 		pc.add_theme_stylebox_override("panel", UI.riquadro(Color(0.24, 0.16, 0.09) if i == 0 else Color(0.14, 0.09, 0.05), col if i == 0 else col.darkened(0.3), 6 if i == 0 else 3, 16, 12))
-		pc.custom_minimum_size = Vector2(330, 0)
+		pc.custom_minimum_size = Vector2(larg_p, 0)
 		var vc := UI.colonna(4)
 		pc.add_child(vc)
 		var posto := UI.testo(posti[i], 22, UI.OCRA if i == 0 else UI.GRIGIO)
@@ -1393,7 +1593,7 @@ func _fine() -> void:
 		vc.add_child(posto)
 		var nome := UI.testo(str(c["nome"]), 38, col.lightened(0.5), true)
 		nome.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		nome.custom_minimum_size.x = 300
+		nome.custom_minimum_size.x = larg_p - 30
 		nome.clip_text = true
 		vc.add_child(nome)
 		var tot := UI.testo("0", 76, UI.OCRA if i == 0 else UI.CREMA)
@@ -1405,13 +1605,13 @@ func _fine() -> void:
 		var barra := Colonna.new()
 		barra.custom_minimum_size = Vector2(64, 300)
 		barra.massimo = massimo
-		for k in COL_VOCI:
-			barra.pezzi.append([maxi(0, int(c[k])), COL_VOCI[k]])
+		for k in voci_fine:
+			barra.pezzi.append([maxi(0, int(c.get(k, 0))), COL_VOCI[k]])
 		corpo.add_child(barra)
 		var voci := UI.colonna(3)
 		voci.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		corpo.add_child(voci)
-		for k in COL_VOCI:
+		for k in voci_fine:
 			var rv := UI.riga(8)
 			var q := ColorRect.new()
 			q.color = COL_VOCI[k]

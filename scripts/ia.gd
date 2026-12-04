@@ -29,7 +29,7 @@ static func scegli(m: Motore, rng: RandomNumberGenerator) -> Dictionary:
 			for l in g["messi"]:
 				if str(l).begins_with("edif") and not ordine.has(l) and not m.pagamenti_edificio(g, int(m.S["pile"][int(str(l).substr(4))].back())).is_empty():
 					ordine.append(l)
-			ordine.append_array(["carta0", "carta1", "carta2", "carta3", "edif0", "edif1", "edif2", "edif3"])
+			ordine.append_array(["bott24", "bott26", "bott27", "commerciante", "carta0", "carta1", "carta2", "carta3", "carta4", "edif0", "edif1", "edif2", "edif3", "edif4"])
 			for l in ordine:
 				for x in az:
 					if x["t"] == "attiva" and x["l"] == l:
@@ -37,11 +37,18 @@ static func scegli(m: Motore, rng: RandomNumberGenerator) -> Dictionary:
 		"attrezzi":
 			return _attrezzi(m, a, g, az)
 		"carta":
-			return _paga_carta(m, g, az)
+			if int(a["slot"]) == 4:
+				return _paga_quinta(m, g, az)
+			return _con_scambio(m, g, az, _paga_carta(m, g, az))
 		"edif":
-			return _paga_piu(az)
+			return _con_scambio(m, g, az, _paga_piu(m, az))
+		"monili":
+			return _monili(m, g, a, az)
 		"dado":
 			var pref := [6, 5, 4, 3, 2, 1]
+			if str(m.S["coda"].get("tab", "")) == "esp" if m.S["coda"] != null else false:
+				# lavoratore, carta, risorsa a scelta, scambi, denti, cibo
+				pref = [6, 4, 3, 5, 2, 1] if int(g["lav"]) < 10 else [4, 3, 5, 2, 1, 6]
 			if int(g["campo"]) >= 8:
 				pref = [5, 4, 3, 6, 2, 1]
 			for v in pref:
@@ -55,6 +62,73 @@ static func scegli(m: Motore, rng: RandomNumberGenerator) -> Dictionary:
 			for x in az:
 				if x["t"] == "fame":
 					return x
+	return az[0]
+
+## Se non si può pagare, uno scambio che lo renda possibile (quello che cede le cose meno preziose).
+static func _con_scambio(m: Motore, g: Dictionary, az: Array, scelta: Dictionary) -> Dictionary:
+	if scelta.get("t", "") == "paga":
+		return scelta
+	var best := {}
+	var bv := 1e9
+	var a: Dictionary = m.S["attesa"]
+	for x in az:
+		if x["t"] != "scambia":
+			continue
+		var c := Motore._copia_ris(g)
+		Motore.applica_scambio(c, x["dai"], x["prendi"])
+		var ok := false
+		if a["tipo"] == "carta":
+			ok = int(c["l"]) + int(c["a"]) + int(c["p"]) + int(c["o"]) >= int(a["costo"])
+		else:
+			ok = not m.pagamenti_edificio(c, int(a["id"])).is_empty()
+		if ok:
+			var costo := 0.0
+			for ch in str(x["dai"]):
+				costo += 1.0 if ch == "d" else float(Dati.VALORE[ch])
+			if costo < bv:
+				bv = costo
+				best = x
+	return best if not best.is_empty() else scelta
+
+## La quinta carta (3 denti): con 6 denti e una carta che vale, si pesca anche quella coperta.
+static func _paga_quinta(m: Motore, g: Dictionary, az: Array) -> Dictionary:
+	var tre := {}
+	for x in az:
+		if x["t"] == "paga":
+			if str(x["p"]).length() == 6 and (int(g["d"]) >= 8 or int(m.S["mazzo"].size()) < 8):
+				return x
+			if str(x["p"]).length() == 3:
+				tre = x
+	if not tre.is_empty():
+		return tre
+	return _con_scambio(m, g, az, {"t": "lascia"}) if az.any(func(x): return x["t"] == "scambia") else _lascia(az)
+
+static func _lascia(az: Array) -> Dictionary:
+	for x in az:
+		if x["t"] == "lascia":
+			return x
+	return az[0]
+
+## Caccia con l'espansione: il cibo che serve a sfamare la tribù, il resto in denti se servono.
+static func _monili(m: Motore, g: Dictionary, a: Dictionary, az: Array) -> Dictionary:
+	var n := int(a["n"])
+	var serve := maxi(0, int(g["lav"]) - int(g["campo"]))
+	var avanza := int(g["cibo"]) - serve - 1
+	# i denti servono per la quinta carta, per le capanne dei denti e per pagare negli scambi
+	var voglio := 3
+	for p in m.S["pile"]:
+		if not p.is_empty():
+			var e: Array = Dati.EDIFICI[int(p.back())]
+			if str(e[2]) == "denti":
+				voglio = maxi(voglio, 4)
+			elif "d" in str(e[2]):
+				voglio = maxi(voglio, 1)
+	if m.S["fila"].size() > 4 and int(m.S["fila"][4]) >= 0:
+		voglio = maxi(voglio, 3)
+	var k := clampi(mini(avanza, maxi(0, voglio + 1 - int(g["d"]))), 0, n)
+	for x in az:
+		if x["t"] == "denti" and int(x["k"]) == k:
+			return x
 	return az[0]
 
 static func _paga_meno(az: Array) -> Dictionary:
@@ -75,13 +149,13 @@ static func _paga_meno(az: Array) -> Dictionary:
 ## Costo fisso della tessera in cima a una pila (vuoto se è a risorse libere).
 static func _costo_pila(m: Motore, slot: int) -> Dictionary:
 	var e: Array = Dati.EDIFICI[int(m.S["pile"][slot].back())]
-	if str(e[2]) in ["var", "17"]:
+	if str(e[2]) in ["var", "17", "denti"]:
 		return {}
 	return Dati.costo_fisso(e)
 
 ## Risorse da tenere da parte per le capanne a costo fisso già prenotate in questo round.
 static func _riservate(m: Motore, g: Dictionary) -> Dictionary:
-	var r := {"l": 0, "a": 0, "p": 0, "o": 0}
+	var r := {"l": 0, "a": 0, "p": 0, "o": 0, "d": 0}
 	for l in g["messi"]:
 		if str(l).begins_with("edif"):
 			var c := _costo_pila(m, int(str(l).substr(4)))
@@ -92,7 +166,7 @@ static func _riservate(m: Motore, g: Dictionary) -> Dictionary:
 ## Paga la carta con le risorse meno preziose, senza toccare quelle che servono per una capanna prenotata.
 static func _paga_carta(m: Motore, g: Dictionary, az: Array) -> Dictionary:
 	# si riservano solo le risorse delle capanne prenotate che oggi si possono davvero pagare
-	var ris := {"l": 0, "a": 0, "p": 0, "o": 0}
+	var ris := {"l": 0, "a": 0, "p": 0, "o": 0, "d": 0}
 	var tengo := g.duplicate()
 	for l in g["messi"]:
 		if str(l).begins_with("edif"):
@@ -130,12 +204,13 @@ static func _paga_carta(m: Motore, g: Dictionary, az: Array) -> Dictionary:
 				return x
 	return best
 
-static func _paga_piu(az: Array) -> Dictionary:
+static func _paga_piu(m: Motore, az: Array) -> Dictionary:
 	var best := {}
 	var bv := -1
+	var id := int(m.S["attesa"]["id"])
 	for x in az:
 		if x["t"] == "paga":
-			var v := Dati.punti_paga(Motore.conta(x["p"]))
+			var v := m.punti_edificio(id, x["p"])
 			if v > bv:
 				bv = v
 				best = x
@@ -147,7 +222,7 @@ static func _paga_piu(az: Array) -> Dictionary:
 
 static func _attrezzi(m: Motore, a: Dictionary, g: Dictionary, az: Array) -> Dictionary:
 	# usa il minimo di attrezzi che fa guadagnare una risorsa in più
-	var val := int(Dati.VALORE[a["ris"]])
+	var val := int(a.get("div", 0)) if int(a.get("div", 0)) > 0 else int(Dati.VALORE[a["ris"]])
 	var base := int(a["somma"])
 	var best: Dictionary = az[0]
 	var bq := int(base / val)
@@ -186,10 +261,10 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 	for k in ris:
 		libere_tot += maxi(0, int(g[k]) - int(ris[k]))
 	# cosa manca per le capanne già prenotate: lì vanno i raccoglitori
-	var manca := {"l": 0, "a": 0, "p": 0, "o": 0}
+	var manca := {"l": 0, "a": 0, "p": 0, "o": 0, "d": 0}
 	for k in ris:
 		manca[k] = maxi(0, int(ris[k]) - int(g[k]))
-	var luogo_di := {"l": "foresta", "a": "argilla", "p": "cava", "o": "fiume"}
+	var luogo_di := {"l": "foresta", "a": "argilla", "p": "cava", "o": "fiume", "d": "caccia"}
 	for k in manca:
 		if g["messi"].has(luogo_di[k]):
 			manca[k] = 0
@@ -214,10 +289,18 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 			# nuovi lavoratori quando il cibo regge: prima un po' di campo, come consigliano i giocatori esperti
 			var regge: bool = int(g["cibo"]) + int(g["campo"]) * 2 >= int(g["lav"]) - 2 and (int(g["campo"]) >= 1 or int(g["cibo"]) >= 10)
 			v = (1.5 * avanti - 4.0 if regge else 0.5) + (int(molt["sciamano"]) if int(g["lav"]) < 10 and (regge or avanti < 3.0) else 0)
+		elif l == "carta4":
+			# la quinta carta si paga con 3 denti
+			v = (_valore_carta(m, g, int(S["fila"][4]), avanti) - 3.0 + PROVA_CARTE) if int(g["d"]) >= 3 else -5.0
 		elif l.begins_with("carta"):
 			var costo := int(l.substr(5)) + 1
 			var pagabile := libere_tot + in_raccolta + (lib - 1 - servono) * 0.9 >= costo
 			v = (_valore_carta(m, g, int(S["fila"][costo - 1]), avanti) - costo * _peso_risorsa(avanti) + PROVA_CARTE) if pagabile else -5.0
+		elif l == "commerciante":
+			# due denti e due caselle sulla lastra: scambi migliori e punti per i commercianti
+			var sc := int(g["scambio"])
+			var passi := mini(2, 10 - sc)
+			v = 2.0 + passi * (float(molt["commerciante"]) + 0.4 * minf(avanti, 5.0) / 5.0) + (2.5 if sc < 4 else (1.0 if sc < 9 else 0.0)) - 1.5
 		elif l.begins_with("edif"):
 			var slot := int(l.substr(4))
 			var fretta := 3.0 if avanti < 3.5 else 0.0          # verso la fine i punti sicuri valgono di più
@@ -231,7 +314,7 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 					var d := maxi(0, int(cf[k]) + int(ris[k]) - int(g[k]))
 					mancano += d
 					if d > 0:
-						lavoratori += maxf(1.0, ceil((d * float(Dati.VALORE[k]) - attr_liberi * 0.7) / 3.5 + 1.0))
+						lavoratori += maxf(1.0, ceil((d * float(Dati.VALORE.get(k, 2)) - attr_liberi * 0.7) / 3.5 + 1.0))
 						# il luogo deve essere ancora libero per me
 						var presente := false
 						for y in az:
@@ -240,8 +323,9 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 						if not presente and not g["messi"].has(luogo_di[k]):
 							raggiungibile = false
 						if g["messi"].has(luogo_di[k]):
-							lavoratori -= maxf(1.0, ceil((d * float(Dati.VALORE[k]) - attr_liberi * 0.7) / 3.5 + 1.0))     # ci sono già andato
-				var punti := Dati.punti_paga(cf)
+							lavoratori -= maxf(1.0, ceil((d * float(Dati.VALORE.get(k, 2)) - attr_liberi * 0.7) / 3.5 + 1.0))     # ci sono già andato
+				var id_e := int(S["pile"][slot].back())
+				var punti := m.punti_edificio(id_e, str(Dati.EDIFICI[id_e][2])) + _bonus_edificio(id_e, avanti)
 				if S["pile"][slot].size() <= 2:
 					# questa pila sta per finire e chiude la partita: conviene solo a chi è davanti
 					var miei := int(m.punteggio(gi)["totale"])
@@ -255,11 +339,12 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 				elif raggiungibile and mancano <= 2 + int(attr_liberi / 4) and lavoratori + 1 <= lib - 1 - servono:
 					v = (punti - 3) * 0.75 + 1.0 + fretta - lavoratori * 0.8
 			else:
-				var pg := m.pagamenti_edificio(g, int(S["pile"][slot].back()))
+				var id_v := int(S["pile"][slot].back())
+				var pg := m.pagamenti_edificio(g, id_v)
 				if not pg.is_empty():
 					var mx := 0
 					for p in pg:
-						mx = maxi(mx, Dati.punti_paga(Motore.conta(p)) - p.length())
+						mx = maxi(mx, m.punti_edificio(id_v, p) + int(_bonus_edificio(id_v, avanti)) - p.length())
 					# le tessere a risorse libere rendono solo se pagate bene: meglio aspettare di avere pietra e oro
 					v = mx * 0.9 + 3.0 + fretta if (mx >= 12 or avanti < 4.0) else mx * 0.5
 		if l.begins_with("edif") and v > -99.0:
@@ -298,6 +383,12 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 				v += n * 1.2 - 1.0
 			if n == lib and singoli_buoni == 0:
 				v += 0.5
+		elif l.begins_with("bott"):
+			# bottega: legno a 2 e oro a 5, solo per chi la possiede
+			var rb: String = Dati.BOTTEGHE[l][1]
+			v += (n * 3.5 + attr_liberi * 0.4) / (5.0 if rb == "o" else 2.0) * (5.0 if rb == "o" else 3.2) - 1.0
+			if int(manca[rb]) > 0:
+				v += 8.0
 		else:
 			var r: String = Dati.LUOGHI[l]["ris"]
 			var resa := float((n * 3.5 + attr_liberi * 0.6) / float(Dati.VALORE[r]))
@@ -368,9 +459,23 @@ static func _valore_per_avversari(m: Motore, gi: int, l: String, avanti: float) 
 	return best
 
 ## Quanto varranno a fine partita le quattro cose che i moltiplicatori contano: lavoratori, attrezzi, campo, capanne.
+## Quanto valgono in punti gli effetti delle tessere speciali dell'espansione e di Spielbox.
+static func _bonus_edificio(id: int, avanti: float) -> float:
+	var sp: Dictionary = Dati.EDIF_SPECIALI.get(id, {})
+	match str(sp.get("eff", "")):
+		"carta": return 5.0
+		"dadi": return 4.0
+		"lav": return 1.2 * avanti
+		"attrezzo": return 1.0 * avanti
+		"campo": return 1.6 * avanti
+		"prod_l", "prod_a", "prod_p": return 1.0 * avanti * (1.5 if sp["eff"] != "prod_l" else 1.0)
+		"bott_l", "bott_o": return 1.5 * avanti
+	return 0.0
+
 static func _finale(m: Motore, g: Dictionary, avanti: float) -> Dictionary:
 	var r := maxf(0.0, avanti - 1.0)
-	return {"sciamano": minf(10.0, int(g["lav"]) + r * 0.35),
+	return {"commerciante": minf(10.0, int(g.get("scambio", 0)) + r * 0.5),
+		"sciamano": minf(10.0, int(g["lav"]) + r * 0.35),
 		"attrezzi": minf(12.0, m.somma_attrezzi(g) + r * 0.6),
 		"contadino": minf(10.0, int(g["campo"]) + r * 0.4),
 		"costruttore": g["edifici"].size() + r * 0.75}
@@ -394,6 +499,10 @@ static func _valore_carta(m: Motore, g: Dictionary, id: int, avanti := 5.0) -> f
 		"unico": v = int(su[1]) * 0.6
 		"jolly": v = 8.0
 		"dadi": v = 4.0
+		"dadi2": v = 4.0
+		"ris2": v = 8.0
+		"jolly1": v = 4.0
+		"scambio": v = 2.0 + 0.5 * minf(avanti, 6.0)
 	if c.has("v"):
 		var ho := {}
 		for x in g["carte"]:
