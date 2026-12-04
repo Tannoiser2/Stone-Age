@@ -334,8 +334,8 @@ func _capanne() -> void:
 		# sulla mappa sovrapposta: capanna, casa, campo e la casa del commerciante
 		_modello("res://assets/modelli/capanna.glb", 906, 915, Vector3(0.93, 0.93, 0.93), 0.0)
 		_modello("res://assets/modelli/edificio.glb", 795, 728, Vector3(1.0, 1.0, 1.15), GIRO_CASA_CAMPO)
-		_modello("res://assets/modelli/campo.glb", 620, 880, Vector3(1.45, 1.0, 1.2), -14.0)
-		_modello("res://assets/modelli/edificio.glb", 345, 975, Vector3(0.95, 0.95, 1.05), GIRO_CASA_CAMPO + 8.0)
+		_modello("res://assets/modelli/campo.glb", 616, 874, Vector3(1.75, 1.0, 1.32), 7.0)
+		_modello("res://assets/modelli/edificio.glb", 358, 978, Vector3(1.0, 1.0, 1.1), GIRO_CASA_CAMPO + 30.0)
 	else:
 		_modello("res://assets/modelli/capanna.glb", 905, 1020, Vector3(0.93, 0.93, 0.93), 0.0)
 		_modello("res://assets/modelli/edificio.glb", 800, 838, Vector3(1.0, 1.0, 1.15), GIRO_CASA_CAMPO)
@@ -812,6 +812,14 @@ func _libero(g: int, donna = null) -> Mini:
 				return mn
 	return null
 
+## La quota più alta del terreno sotto un rettangolo (per appoggiare le carte senza che affondino).
+func quota_max(px: float, py: float, w: float, h: float) -> float:
+	var q := 0.0
+	for i in 5:
+		for j in 5:
+			q = maxf(q, quota(px + (i / 4.0 - 0.5) * w, py + (j / 4.0 - 0.5) * h))
+	return q
+
 func pos_posto(l: String, k: int) -> Vector3:
 	if l.begins_with("bott"):
 		return pos_bottega(l, k)
@@ -822,7 +830,8 @@ func pos_posto(l: String, k: int) -> Vector3:
 		var c: Array = posto_edif(int(l.substr(4)))
 		return Vector3((c[0] - Dati.LARG / 2) * U, 0.035 * int(_alt_pile.get(int(l.substr(4)), 0)) + 0.02, (c[1] - Dati.ALT / 2) * U + 0.25)
 	if l.begins_with("carta"):
-		return mondo(q[0], q[1]) * Vector3(1, 0, 1) + Vector3(0, 0.05, 0)
+		var cc: Array = Dati.POSTO_CARTA[int(l.substr(5))]
+		return mondo(q[0], q[1]) * Vector3(1, 0, 1) + Vector3(0, quota_max(cc[0], cc[1], cc[2], cc[3]) * scala_y + 0.06, 0)
 	return mondo(q[0], q[1], 0.02)
 
 ## Porta le miniature dove dice lo stato: chi è piazzato va all'anello, gli altri tornano al villaggio.
@@ -942,7 +951,7 @@ func aggiorna(S: Dictionary, anim := true) -> float:
 			continue
 		vive[id] = true
 		var c: Array = Dati.POSTO_CARTA[i]
-		var dest := mondo(c[0], c[1]) * Vector3(1, 0, 1) + Vector3(0, 0.03, 0)
+		var dest := mondo(c[0], c[1]) * Vector3(1, 0, 1) + Vector3(0, quota_max(c[0], c[1], c[2], c[3]) * scala_y + 0.04, 0)
 		var nodo: MeshInstance3D = _fila_nodi.get(id)
 		var nuova := nodo == null or not is_instance_valid(nodo)
 		if nuova:
@@ -1116,12 +1125,14 @@ func _villaggio(g: int, gg: Dictionary, primo: bool, di_turno := false) -> void:
 	if esp:
 		# denti: zanne bianche distese accanto al cibo, con il numero
 		var nd := int(gg.get("d", 0))
-		for k in mini(nd, 6):
+		# una fila di zanne distese, affiancate, con la punta verso chi guarda
+		for k in mini(nd, 4):
 			var z := dente3d()
-			z.position = nel_lotto(g, 690 + (k % 3) * 45, 300 + int(k / 3) * 70, 0.1)
-			z.rotation_degrees.y = 20 + k * 7
+			z.position = nel_lotto(g, 650 + k * 48, 330, 0.066)
+			z.rotation_degrees.y = -90 + (k % 2) * 8 - 4
+			z.scale = Vector3.ONE * 1.45
 			vn.add_child(z)
-		numero3d(str(nd), nel_lotto(g, 735, 410, 0.075), vn, 110, Color(0.95, 0.93, 0.85) if nd > 0 else Color(0.6, 0.55, 0.48))
+		numero3d(str(nd), nel_lotto(g, 722, 440, 0.075), vn, 120, Color(0.98, 0.95, 0.86) if nd > 0 else Color(0.6, 0.55, 0.48))
 	# carte Civiltà: il mazzetto in alto a destra (toccandolo si aprono le carte)
 	var nc: int = gg["carte"].size()
 	_pos_mazzetto[g] = Vector3(0, -99, 0)
@@ -1169,23 +1180,53 @@ func _villaggio(g: int, gg: Dictionary, primo: bool, di_turno := false) -> void:
 		testa.height = 0.36
 		pezzo(testa, mat(Color(0.85, 0.6, 0.15)), nel_lotto(g, 45, 60, 1.15), vn)
 
-## Un dente (monile): una zanna bianca ricurva, distesa.
+## Un dente (monile): una zanna d'avorio ricurva e affusolata, distesa sul fianco, con la radice più scura.
+var _mesh_dente: ArrayMesh = null
+
 func dente3d() -> Node3D:
+	if _mesh_dente == null:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var passi := 14
+		var giri := 10
+		var lung := 0.62
+		var anelli_p: Array = []
+		for i in passi + 1:
+			var t := float(i) / passi
+			var ang := t * 1.15                         # quanto si curva
+			var r := 0.7 * lung / 1.15
+			var centro := Vector3(r * sin(ang), 0, r * (1.0 - cos(ang))) - Vector3(lung * 0.35, 0, 0.08)
+			var tang := Vector3(cos(ang), 0, sin(ang))
+			var raggio := lerpf(0.105, 0.008, pow(t, 0.9))
+			var col := Color(0.62, 0.52, 0.38).lerp(Color(0.98, 0.95, 0.86), clampf(t * 3.0, 0, 1))
+			anelli_p.append([centro, tang, raggio, col])
+		for i in passi:
+			for k in giri:
+				var quad := []
+				for d in [[0, 0], [1, 0], [1, 1], [0, 1]]:
+					var a0: Array = anelli_p[i + d[0]]
+					var phi := float(k + d[1]) / giri * TAU
+					var lato: Vector3 = Vector3.UP.cross(a0[1]).normalized()
+					var nrm: Vector3 = (lato * cos(phi) + Vector3.UP * sin(phi)).normalized()
+					quad.append([a0[0] + nrm * float(a0[2]), nrm, a0[3]])
+				for idx in [0, 2, 1, 0, 3, 2]:
+					st.set_color(quad[idx][2])
+					st.set_normal(quad[idx][1])
+					st.add_vertex(quad[idx][0])
+		_mesh_dente = st.commit()
+	var mi := MeshInstance3D.new()
+	mi.mesh = _mesh_dente
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.albedo_color = Color(1.0, 0.98, 0.92)
+	m.roughness = 0.4
+	m.metallic_specular = 0.45
+	m.emission_enabled = true
+	m.emission = Color(0.32, 0.29, 0.22)
+	mi.material_override = m
 	var n := Node3D.new()
-	var m := mat(Color(0.93, 0.9, 0.82), 0.6)
-	for k in 4:
-		var cil := CylinderMesh.new()
-		cil.top_radius = 0.055 - k * 0.012
-		cil.bottom_radius = 0.065 - k * 0.012
-		cil.height = 0.14
-		cil.radial_segments = 8
-		var mi := MeshInstance3D.new()
-		mi.mesh = cil
-		mi.material_override = m
-		var a := deg_to_rad(18.0 * k)
-		mi.position = Vector3(sin(a) * 0.12 * k, 0, -cos(a) * 0.12 * k + 0.18)
-		mi.rotation = Vector3(PI / 2 - a, 0, 0)
-		n.add_child(mi)
+	n.add_child(mi)
+	mi.position.y = 0.105
 	return n
 
 func _pedina_attrezzo(v: int, usato: bool, pos: Vector3, lato: float, padre: Node) -> void:
