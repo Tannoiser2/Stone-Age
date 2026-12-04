@@ -4,7 +4,7 @@ func _init() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3
 	var n := int(OS.get_cmdline_user_args()[0]) if OS.get_cmdline_user_args().size() > 0 else 40
-	var tot := {"denti": 0.0, "scambio": 0.0, "fame": 0.0, "capanne": 0.0, "attrezzi": 0.0, "campo": 0.0, "lav": 0.0, "round": 0.0, "carte": 0.0, "punti": 0.0, "posti_capanna_vuoti": 0.0}
+	var tot := {"bloccati": 0.0, "denti": 0.0, "scambio": 0.0, "fame": 0.0, "capanne": 0.0, "attrezzi": 0.0, "campo": 0.0, "lav": 0.0, "round": 0.0, "carte": 0.0, "punti": 0.0, "posti_capanna_vuoti": 0.0}
 	for p in n:
 		var m := Motore.new()
 		var nn := int(OS.get_environment("N")) if OS.get_environment("N") != "" else 4
@@ -22,7 +22,7 @@ func _init() -> void:
 				for s in m.S["pile"].size():
 					if s < m.S["pile"].size() and not m.S["pile"][s].is_empty() and m.S["occ"]["edif%d" % s].is_empty():
 						tot["posti_capanna_vuoti"] += 1
-			m.fai(IA.scegli(m, rng))
+			m.fai(IAPrec.scegli(m, rng) if OS.get_environment("PREC") != "" else IA.scegli(m, rng))
 			for e in m.ev:
 				if e["e"] == "cibo" and str(e["come"]) == "fame":
 					tot["fame"] += 1
@@ -37,6 +37,8 @@ func _init() -> void:
 			tot["attrezzi"] += m.somma_attrezzi(g)
 			tot["campo"] += int(g["campo"])
 			tot["lav"] += int(g["lav"])
+			if int(g["lav"]) <= 6:
+				tot["bloccati"] += 1
 			tot["carte"] += g["carte"].size()
 			tot["punti"] += int(m.punteggio(i)["totale"])
 	for k in tot:

@@ -295,7 +295,8 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 		elif l.begins_with("carta"):
 			var costo := int(l.substr(5)) + 1
 			var pagabile := libere_tot + in_raccolta + (lib - 1 - servono) * 0.9 >= costo
-			v = (_valore_carta(m, g, int(S["fila"][costo - 1]), avanti) - costo * _peso_risorsa(avanti) + PROVA_CARTE) if pagabile else -5.0
+			var id_c := int(S["fila"][costo - 1])
+			v = (_valore_carta(m, g, id_c, avanti) - costo * _peso_risorsa(avanti) + PROVA_CARTE - _attesa_carta(m, gi, id_c, costo, avanti)) if pagabile else -5.0
 		elif l == "commerciante":
 			# due denti e due caselle sulla lastra: scambi migliori e punti per i commercianti
 			var sc := int(g["scambio"])
@@ -481,6 +482,18 @@ static func _finale(m: Motore, g: Dictionary, avanti: float) -> Dictionary:
 		"costruttore": g["edifici"].size() + r * 0.75}
 
 ## Quanto vale una risorsa spesa: a fine partita ogni risorsa vale un punto, all'inizio vale molto di più.
+## Le carte care scendono di prezzo nei round seguenti: se agli altri non interessano molto, conviene aspettare.
+## Restituisce quanto vale l'attesa (da togliere al valore della carta presa adesso).
+static func _attesa_carta(m: Motore, gi: int, id: int, costo: int, avanti: float) -> float:
+	if costo < 3 or avanti < 2.2:
+		return 0.0
+	var interesse := 0.0
+	for i in m.S["n"]:
+		if i != gi and not m.automa(i):
+			interesse = maxf(interesse, _valore_carta(m, m.S["G"][i], id, avanti))
+	var resta := clampf(1.0 - (interesse - 4.0) / 10.0, 0.15, 0.85)
+	return _peso_risorsa(avanti) * (costo - 2) * resta
+
 static func _peso_risorsa(avanti: float) -> float:
 	return lerpf(1.2, 2.6, clampf((avanti - 1.0) / 2.0, 0.0, 1.0))
 

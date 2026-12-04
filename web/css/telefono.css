@@ -41,3 +41,6 @@ button:disabled { background: #6b5c4b; color: #2a2118; border-color: #40352a; }
 table { width: 100%; border-collapse: collapse; }
 td { padding: 3px 4px; }
 td.n { text-align: right; color: #fff; }
+
+tr.totale td { border-top: 1px solid #6b5236; font-weight: bold; color: #e6ad3d; padding-top: 5px; }
+tr.totale td.n { color: #e6ad3d; font-size: 20px; }

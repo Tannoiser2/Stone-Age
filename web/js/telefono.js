@@ -212,6 +212,32 @@ function decisione(box, att, io) {
   if (att.jolly1) box.appendChild(el('button', { classe: 'chiaro', testo: 'Usa la risorsa a scelta', tocca: () => { jolly1 = true; disegna(); } }));
 }
 
+// Il punteggio che avrei se la partita finisse adesso, voce per voce, con il conto delle carte.
+function punteggio(pt, io, S) {
+  const m = pt.molt || {};
+  const righe = [
+    ['Percorso dei punti', 'percorso', 'capanne e premi già presi'],
+    ['Risorse rimaste', 'risorse', '1 punto ciascuna'],
+    ['Carte verdi', 'verdi', `${pt.n_verdi || 0} culture diverse`],
+    ['Contadini', 'contadini', `${m.contadino || 0} x campo ${io.campo}`],
+    ['Fabbricanti di attrezzi', 'attrezzi', `${m.attrezzi || 0} x attrezzi ${pt.n_attrezzi || 0}`],
+    ['Costruttori', 'costruttori', `${m.costruttore || 0} x capanne ${io.edifici.length}`],
+    ['Sciamani', 'sciamani', `${m.sciamano || 0} x lavoratori ${io.lav}`],
+  ];
+  if (S.esp) righe.push(['Commercianti', 'commercianti', `${m.commerciante || 0} x lastra ${io.scambio}`]);
+  const t = el('table');
+  for (const [n, k, conto] of righe) {
+    t.appendChild(el('tr', {}, [el('td', { testo: n }), el('td', { classe: 'piccolo', testo: conto }), el('td', { classe: 'n', testo: String(pt[k] ?? 0) })]));
+  }
+  t.appendChild(el('tr', { classe: 'totale' }, [el('td', { testo: 'Totale' }), el('td'), el('td', { classe: 'n', testo: String(pt.totale ?? 0) })]));
+  const dalle = ['verdi', 'contadini', 'attrezzi', 'costruttori', 'sciamani', 'commercianti'].reduce((a, k) => a + (pt[k] || 0), 0);
+  return el('div', { classe: 'box' }, [
+    el('div', { classe: 'titolo', testo: `Il tuo punteggio adesso: ${pt.totale ?? 0}` }),
+    el('div', { classe: 'piccolo', testo: `Se la partita finisse ora. Dalle tue carte: ${dalle} punti.` }),
+    t,
+  ]);
+}
+
 function paginaGioco() {
   const d = stato;
   const S = d.S;
@@ -230,6 +256,8 @@ function paginaGioco() {
     S.esp ? el('div', { classe: 'piccolo', style: 'margin-top:6px', testo: `Denti: ${io.d} - lastra degli scambi: casella ${io.scambio}${io.jolly1 ? ' - risorse a scelta: ' + io.jolly1 : ''}` }) : el('span'),
     el('div', { classe: 'piccolo', style: 'margin-top:6px', testo: `Attrezzi: ${io.attrezzi.length ? io.attrezzi.join(', ') : 'nessuno'}${io.unici.length ? ' - da usare una volta: ' + io.unici.join(', ') : ''}${io.jolly ? ' - carte 2 risorse a scelta: ' + io.jolly : ''}` }),
   ]));
+  // il mio punteggio adesso, con le carte che ho
+  if (d.punti && d.punti[posto]) app.appendChild(punteggio(d.punti[posto], io, S));
   // la decisione
   const att = d.att;
   const box = el('div', { classe: 'box' });

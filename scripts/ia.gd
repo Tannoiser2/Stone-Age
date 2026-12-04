@@ -11,6 +11,9 @@ extends RefCounted
 ## Regolazioni usate nei test per provare stili diversi (in partita restano a zero).
 static var PROVA_CAPANNE := 0.0
 static var PROVA_CARTE := 0.0
+## Parti spente: «domani» (raccogliere per la capanna del round dopo) e «primo» (rimandare i posti del villaggio)
+## nelle prove su 600 partite peggioravano il gioco; restano per i test.
+static var SPENTI: String = OS.get_environment("SPENTI") if OS.get_environment("SPENTI") != "" else "domani,primo"
 static var PROVA_ATTREZZI := 0.0
 
 static func scegli(m: Motore, rng: RandomNumberGenerator) -> Dictionary:
@@ -268,7 +271,28 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 	for k in manca:
 		if g["messi"].has(luogo_di[k]):
 			manca[k] = 0
+	# nel round dopo sceglierò prima degli altri (o quasi): preparo oggi le risorse per la capanna migliore
+	var domani := {"l": 0, "a": 0, "p": 0, "o": 0, "d": 0}
+	if pos_prossimo(m, gi) <= (0 if int(S["n"]) <= 3 else 1) and S["mazzo"].size() > 4 and not "domani" in SPENTI:
+		var migliore := -1.0
+		for slot in S["pile"].size():
+			if S["pile"][slot].is_empty() or not S["occ"].get("edif%d" % slot, []).is_empty():
+				continue
+			var cf := _costo_pila(m, slot)
+			if cf.is_empty():
+				continue
+			var mancano_d := 0
+			for k in cf:
+				mancano_d += maxi(0, int(cf[k]) + int(ris[k]) - int(g[k]))
+			var id_d := int(S["pile"][slot].back())
+			var pt := float(m.punti_edificio(id_d, str(Dati.EDIFICI[id_d][2])))
+			if mancano_d >= 1 and mancano_d <= 4 and pt > migliore:
+				migliore = pt
+				for k in domani:
+					domani[k] = maxi(0, int(cf.get(k, 0)) + int(ris[k]) - int(g[k]))
 	var molt: Dictionary = m.punteggio(gi)["molt"]
+	var rit := ritardo_sviluppo(m, g, avanti) if not "svil" in SPENTI else {"lav": 0.0, "campo": 0.0, "attrezzi": 0.0}
+	var primo_dopo := pos_prossimo(m, gi) == 0 and not "primo" in SPENTI
 	# gli attrezzi ancora da usare in questo round si sommano al tiro: con molti attrezzi si raccoglie molto di più
 	var attr_liberi := 0
 	for u in g["attrezzi"].size():
@@ -282,13 +306,21 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 			continue
 		var v := -99.0
 		if l == "campo":
-			v = (1.7 * avanti if int(g["campo"]) < 8 else 1.0) + (int(molt["contadino"]) if int(g["campo"]) < 10 else 0)
+			v = (1.7 * avanti if int(g["campo"]) < 8 else 1.0) + (int(molt["contadino"]) if int(g["campo"]) < 10 else 0) + float(rit["campo"]) * 1.6
+			# con più bocche da sfamare il campo rende di più
+			if int(g["lav"]) - int(g["campo"]) >= 5:
+				v += 2.0
 		elif l == "attrezzi":
-			v = (1.1 * avanti + 1.0 if m.somma_attrezzi(g) < 10 else 1.0) + (int(molt["attrezzi"]) if m.somma_attrezzi(g) < 12 else 0) + PROVA_ATTREZZI * (1.0 if m.somma_attrezzi(g) < 12 else 0.0)
+			v = (1.1 * avanti + 1.0 if m.somma_attrezzi(g) < 10 else 1.0) + (int(molt["attrezzi"]) if m.somma_attrezzi(g) < 12 else 0) + PROVA_ATTREZZI * (1.0 if m.somma_attrezzi(g) < 12 else 0.0) + float(rit["attrezzi"]) * 0.9
 		elif l == "capanna":
 			# nuovi lavoratori quando il cibo regge: prima un po' di campo, come consigliano i giocatori esperti
 			var regge: bool = int(g["cibo"]) + int(g["campo"]) * 2 >= int(g["lav"]) - 2 and (int(g["campo"]) >= 1 or int(g["cibo"]) >= 10)
 			v = (1.5 * avanti - 4.0 if regge else 0.5) + (int(molt["sciamano"]) if int(g["lav"]) < 10 and (regge or avanti < 3.0) else 0)
+			# una tribù rimasta piccola non cresce più: il cibo che manca si recupera con la caccia e il campo
+			if int(g["lav"]) < 10:
+				v += float(rit["lav"]) * (2.2 if regge else 1.4)
+			if lib < 2:
+				v = -99.0
 		elif l == "carta4":
 			# la quinta carta si paga con 3 denti
 			v = (_valore_carta(m, g, int(S["fila"][4]), avanti) - 3.0 + PROVA_CARTE) if int(g["d"]) >= 3 else -5.0
@@ -350,6 +382,8 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 					v = mx * 0.9 + 3.0 + fretta if (mx >= 12 or avanti < 4.0) else mx * 0.5
 		if l.begins_with("edif") and v > -99.0:
 			v += int(molt["costruttore"]) + 1.5 + PROVA_CAPANNE      # ogni capanna vale anche per i costruttori
+		if primo_dopo and l in ["campo", "attrezzi"] and v > 0.0 and int(S["n"]) >= 3:
+			v -= 1.5          # nel round dopo comincio io: questo posto lo posso prendere allora
 		if l != "caccia" and not Dati.RACCOLTA.has(l):
 			# quanto farebbe comodo quel posto a un avversario: toglierglielo vale una parte del suo guadagno
 			var danno := _valore_per_avversari(m, gi, l, avanti)
@@ -399,6 +433,9 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 				v += 2.0
 			if tot >= 9:
 				v *= 0.6
+			# le risorse per la capanna che prenderò per primo nel round dopo
+			if int(domani[r]) > 0 and int(manca[r]) == 0:
+				v += 4.0 + minf(float(domani[r]), float(n)) * 1.2
 			# raccogliere quello che manca per una capanna prenotata viene prima di tutto
 			if int(manca[r]) > 0:
 				var giusti := maxi(1, int(ceil((int(manca[r]) * float(Dati.VALORE[r]) - attr_liberi * 0.7) / 3.5 + 1.0)))
@@ -482,16 +519,43 @@ static func _finale(m: Motore, g: Dictionary, avanti: float) -> Dictionary:
 		"costruttore": g["edifici"].size() + r * 0.75}
 
 ## Quanto vale una risorsa spesa: a fine partita ogni risorsa vale un punto, all'inizio vale molto di più.
+## Posizione nel giro del round successivo (0 = primo): il primo giocatore passa a sinistra a ogni round.
+static func pos_prossimo(m: Motore, gi: int) -> int:
+	var n := int(m.S["n"])
+	return (gi - (int(m.S["primo"]) + 1) + n * 2) % n
+
+## Chi può portarmi via una cosa prima che io la prenda: chi ha ancora lavoratori in questo round
+## o chi nel round dopo piazza prima di me.
+static func minaccia(m: Motore, gi: int, i: int) -> bool:
+	if i == gi or m.automa(i):
+		return false
+	return int(m.S["G"][i]["liberi"]) > 0 or pos_prossimo(m, i) < pos_prossimo(m, gi)
+
+## Lo sviluppo che serve per arrivare a fine partita con una tribù forte:
+## lavoratori, campo e attrezzi in base ai round già giocati e a quelli che restano.
+static func ritardo_sviluppo(m: Motore, g: Dictionary, avanti: float) -> Dictionary:
+	var r := float(m.S["round"])
+	var lav_vuoti := clampf(5.0 + r * 0.75, 5.0, 9.0)
+	var campo_voluto := clampf(r * 0.8, 0.0, 7.0)
+	var attr_voluti := clampf(r * 0.9, 0.0, 8.0)
+	var utile := clampf((avanti - 2.0) / 3.0, 0.0, 1.0)        # negli ultimi round non conviene più investire
+	# interviene solo quando la tribù è rimasta davvero indietro (sotto 7 lavoratori dopo il terzo round)
+	var lav := maxf(0.0, lav_vuoti - int(g["lav"])) if int(g["lav"]) <= 6 and r >= 3.0 else 0.0
+	return {"lav": lav * utile, "campo": 0.0, "attrezzi": 0.0}
+
 ## Le carte care scendono di prezzo nei round seguenti: se agli altri non interessano molto, conviene aspettare.
 ## Restituisce quanto vale l'attesa (da togliere al valore della carta presa adesso).
 static func _attesa_carta(m: Motore, gi: int, id: int, costo: int, avanti: float) -> float:
 	if costo < 3 or avanti < 2.2:
 		return 0.0
+	# contano solo gli avversari che arrivano alla carta prima di me
 	var interesse := 0.0
 	for i in m.S["n"]:
-		if i != gi and not m.automa(i):
+		if (minaccia(m, gi, i) if not "attesa" in SPENTI else (i != gi and not m.automa(i))):
 			interesse = maxf(interesse, _valore_carta(m, m.S["G"][i], id, avanti))
-	var resta := clampf(1.0 - (interesse - 4.0) / 10.0, 0.15, 0.85)
+	var resta := clampf(1.0 - (interesse - 4.0) / 10.0, 0.15, 0.9)
+	if pos_prossimo(m, gi) == 0 and not "attesa" in SPENTI:
+		resta = maxf(resta, 0.6)          # sarò il primo: se resta sul tavolo è mia, e costerà meno
 	return _peso_risorsa(avanti) * (costo - 2) * resta
 
 static func _peso_risorsa(avanti: float) -> float:

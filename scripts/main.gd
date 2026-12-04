@@ -552,7 +552,13 @@ func _pubblica(eventi: Array) -> void:
 	var posti := {}
 	for g in remoti:
 		posti[remoti[g]] = g
-	rete.stato({"n": contatore, "S": m.S, "posti": posti, "att": _menu_telefono(), "ev": eventi})
+	# il punteggio di ognuno con le carte che ha adesso: ogni telefono mostra solo il suo
+	var punti: Array = []
+	for i in m.S["n"]:
+		var pt: Dictionary = m.punteggio(i)
+		pt["n_attrezzi"] = m.somma_attrezzi(m.S["G"][i])
+		punti.append(pt)
+	rete.stato({"n": contatore, "S": m.S, "posti": posti, "att": _menu_telefono(), "ev": eventi, "punti": punti})
 
 ## La decisione in corso descritta per la pagina dei telefoni.
 func _menu_telefono() -> Dictionary:
