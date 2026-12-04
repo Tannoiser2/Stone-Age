@@ -334,8 +334,8 @@ func _capanne() -> void:
 		# sulla mappa sovrapposta: capanna, casa, campo e la casa del commerciante
 		_modello("res://assets/modelli/capanna.glb", 906, 915, Vector3(0.93, 0.93, 0.93), 0.0)
 		_modello("res://assets/modelli/edificio.glb", 795, 728, Vector3(1.0, 1.0, 1.15), GIRO_CASA_CAMPO)
-		_modello("res://assets/modelli/campo.glb", 616, 874, Vector3(1.75, 1.0, 1.32), 7.0)
-		_modello("res://assets/modelli/edificio.glb", 358, 978, Vector3(1.0, 1.0, 1.1), GIRO_CASA_CAMPO + 30.0)
+		_modello("res://assets/modelli/campo.glb", 616, 874, Vector3(1.75, 1.0, 1.32), -18.0)
+		_modello("res://assets/modelli/edificio.glb", 358, 978, Vector3(1.0, 1.0, 1.1), GIRO_CASA_CAMPO + 5.0)
 	else:
 		_modello("res://assets/modelli/capanna.glb", 905, 1020, Vector3(0.93, 0.93, 0.93), 0.0)
 		_modello("res://assets/modelli/edificio.glb", 800, 838, Vector3(1.0, 1.0, 1.15), GIRO_CASA_CAMPO)
