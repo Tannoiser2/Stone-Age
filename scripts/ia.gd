@@ -17,6 +17,9 @@ static var SPENTI: String = OS.get_environment("SPENTI") if OS.get_environment("
 static var PROVA_ATTREZZI := 0.0
 ## Peso in più del campo: provato su 270 partite (+0,6 vince 159 a 111). Si cambia nei test con K_CAMPO.
 static var K_CAMPO: float = float(OS.get_environment("K_CAMPO")) if OS.get_environment("K_CAMPO") != "" else 0.6
+## Quanto costa ogni cacciatore oltre il cibo che serve, e quanto vale in più il campo per ogni cibo che manca a ogni round.
+static var K_OLTRE: float = float(OS.get_environment("K_OLTRE")) if OS.get_environment("K_OLTRE") != "" else 1.5
+static var K_FAME: float = float(OS.get_environment("K_FAME")) if OS.get_environment("K_FAME") != "" else 0.0
 static var K_CAPANNA: float = float(OS.get_environment("K_CAPANNA")) if OS.get_environment("K_CAPANNA") != "" else 0.0
 
 static func scegli(m: Motore, rng: RandomNumberGenerator) -> Dictionary:
@@ -313,6 +316,9 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 			# con più bocche da sfamare il campo rende di più
 			if int(g["lav"]) - int(g["campo"]) >= 5:
 				v += 2.0
+			# ogni livello di campo risparmia cacciatori in tutti i round che restano
+			if int(g["campo"]) < 10:
+				v += K_FAME * clampf(float(int(g["lav"]) - int(g["campo"])) / 3.0, 0.0, 2.0) * minf(avanti, 6.0) / 3.0
 		elif l == "attrezzi":
 			v = (1.1 * avanti + 1.0 if m.somma_attrezzi(g) < 10 else 1.0) + (int(molt["attrezzi"]) if m.somma_attrezzi(g) < 12 else 0) + PROVA_ATTREZZI * (1.0 if m.somma_attrezzi(g) < 12 else 0.0) + float(rit["attrezzi"]) * 0.9
 		elif l == "capanna":
@@ -418,7 +424,7 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 			v += float(val[l]) + 5.0      # i posti singoli vanno presi prima che li prenda un altro
 		elif l == "caccia":
 			if bisogno > 0:
-				v += minf(n, servono) * 5.0 - maxf(0, n - servono) * 1.5 + (3.0 if lib - n <= singoli_buoni else 0.0)
+				v += minf(n, servono) * 5.0 - maxf(0, n - servono) * K_OLTRE + (3.0 if lib - n <= singoli_buoni else 0.0)
 			else:
 				v += n * 1.2 - 1.0
 			if n == lib and singoli_buoni == 0:
