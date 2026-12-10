@@ -10,6 +10,8 @@ func _init() -> void:
 	var cap := float(stile.split(",")[0]) if stile != "" else 0.0
 	var car := float(stile.split(",")[1]) if stile != "" else 0.0
 	var att := float(stile.split(",")[2]) if stile.split(",").size() > 2 else 0.0
+	var kf := IA.K_FAME
+	var kc := IA.K_CAMPO
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
 	var vinte := [0, 0]
@@ -33,6 +35,9 @@ func _init() -> void:
 				IA.PROVA_CAPANNE = cap if gi == umano else 0.0
 				IA.PROVA_CARTE = car if gi == umano else 0.0
 				IA.PROVA_ATTREZZI = att if gi == umano else 0.0
+				# le regolazioni in prova (K_FAME, K_CAMPO) valgono solo per le tre IA: il bot resta quello di base
+				IA.K_FAME = 0.0 if gi == umano else kf
+				IA.K_CAMPO = 0.6 if gi == umano else kc
 				m.fai(IA.scegli(m, rng))
 			m.ev.clear()
 			k += 1

@@ -15,6 +15,7 @@ static var PROVA_CARTE := 0.0
 ## nelle prove su 600 partite peggioravano il gioco; restano per i test.
 static var SPENTI: String = OS.get_environment("SPENTI") if OS.get_environment("SPENTI") != "" else "domani,primo"
 static var PROVA_ATTREZZI := 0.0
+static var PROVA_CAMPO := 0.0
 ## Peso in più del campo: provato su 270 partite (+0,6 vince 159 a 111). Si cambia nei test con K_CAMPO.
 static var K_CAMPO: float = float(OS.get_environment("K_CAMPO")) if OS.get_environment("K_CAMPO") != "" else 0.6
 ## Quanto costa ogni cacciatore oltre il cibo che serve, e quanto vale in più il campo per ogni cibo che manca a ogni round.
@@ -188,9 +189,7 @@ static func _paga_carta(m: Motore, g: Dictionary, az: Array) -> Dictionary:
 				for k in cf:
 					ris[k] += int(cf[k])
 					tengo[k] = int(tengo[k]) - int(cf[k])
-	var avanti: float = m.S["mazzo"].size() / 3.0 + 1.0
-	for p in m.S["pile"]:
-		avanti = minf(avanti, p.size() * 1.6 + 1.0)
+	var avanti := stima_round(m)
 	var vale := _valore_carta(m, g, int(m.S["attesa"]["id"]), avanti)
 	var multa := 20.0 if vale < 12.0 else 2.0       # una carta da molti punti vale più della capanna
 	var best := {}
@@ -250,6 +249,13 @@ static func _attrezzi(m: Motore, a: Dictionary, g: Dictionary, az: Array) -> Dic
 			best = x
 	return best
 
+## Round che restano, più o meno: il mazzo delle carte Civiltà e la pila di capanne più bassa.
+static func stima_round(m: Motore) -> float:
+	var avanti: float = m.S["mazzo"].size() / 3.0 + 1.0
+	for p in m.S["pile"]:
+		avanti = minf(avanti, p.size() * 1.6 + 1.0)
+	return avanti
+
 static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -> Dictionary:
 	var g: Dictionary = m.S["G"][gi]
 	var S: Dictionary = m.S
@@ -259,9 +265,7 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 	if g["messi"].has("caccia"):
 		bisogno = 0
 	var servono := clampi(int(ceil(bisogno * 2.0 / 3.5)), 0, lib)
-	var avanti: float = S["mazzo"].size() / 3.0 + 1.0     # round rimasti, più o meno
-	for p in S["pile"]:
-		avanti = minf(avanti, p.size() * 1.6 + 1.0)
+	var avanti := stima_round(m)
 	var in_raccolta := 0
 	for l in Dati.RACCOLTA:
 		in_raccolta += m.quanti(l, gi)
@@ -312,7 +316,7 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 			continue
 		var v := -99.0
 		if l == "campo":
-			v = ((1.7 + K_CAMPO) * avanti if int(g["campo"]) < 8 else 1.0) + (int(molt["contadino"]) if int(g["campo"]) < 10 else 0) + float(rit["campo"]) * 1.6
+			v = ((1.7 + K_CAMPO) * avanti if int(g["campo"]) < 8 else 1.0) + (int(molt["contadino"]) if int(g["campo"]) < 10 else 0) + float(rit["campo"]) * 1.6 + PROVA_CAMPO
 			# con più bocche da sfamare il campo rende di più
 			if int(g["lav"]) - int(g["campo"]) >= 5:
 				v += 2.0
