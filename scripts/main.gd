@@ -6,8 +6,8 @@ const LARG_LATO := 388.0
 const ALT_SU := 74.0             # barra in alto: round, fasi, carte rimaste, comandi
 const ALT_GIU := 176.0           # barra di stato in basso: racconto, tiro dei dadi, scelte
 const FASI := {"piazza": "1. Piazzare i lavoratori", "azioni": "2. Usare i lavoratori", "cibo": "3. Sfamare la tribù", "fine": "Fine"}
-const NOMI_BREVI := {"caccia": "Caccia", "foresta": "Foresta", "argilla": "Argilla", "cava": "Pietra", "fiume": "Oro", "attrezzi": "Attrezzi", "capanna": "Capanna", "campo": "Campo",
-	"carta0": "Carta da 1", "carta1": "Carta da 2", "carta2": "Carta da 3", "carta3": "Carta da 4", "edif0": "Tessera 1", "edif1": "Tessera 2", "edif2": "Tessera 3", "edif3": "Tessera 4", "commerciante": "Commerciante", "carta4": "Quinta carta", "edif4": "Capanna 5", "bott24": "Bottega oro", "bott26": "Bottega legno", "bott27": "Bottega legno"}
+const NOMI_BREVI := {"caccia": "Caccia", "foresta": "Foresta", "argilla": "Argilla", "cava": "Pietra", "fiume": "Oro", "attrezzi": "Attrezzi", "capanna": "Nuovo lavoratore", "campo": "Campo",
+	"carta0": "Carta da 1", "carta1": "Carta da 2", "carta2": "Carta da 3", "carta3": "Carta da 4", "edif0": "Capanna 1", "edif1": "Capanna 2", "edif2": "Capanna 3", "edif3": "Capanna 4", "commerciante": "Commerciante", "carta4": "Quinta carta", "edif4": "Capanna 5", "bott24": "Bottega oro", "bott26": "Bottega legno", "bott27": "Bottega legno"}
 const FASI_BREVI := {"piazza": "1. Piazzare", "azioni": "2. Usare", "cibo": "3. Sfamare", "fine": "Fine"}
 const PREMI_DADO := ["1 Legno", "1 Argilla", "1 Pietra", "1 Oro", "1 attrezzo", "+1 cibo a round"]
 
@@ -436,6 +436,7 @@ const REGOLE := [
 	["Carte e fine", "Ogni carta dà subito il premio in alto e a fine partita i punti in basso.\n\nCarte verdi: numero di culture diverse moltiplicato per se stesso (8 culture = 64 punti); i doppioni formano una seconda serie.\n\nCarte color sabbia: le figure disegnate moltiplicano i contadini per il livello del cibo, i fabbricanti per la somma degli attrezzi, i costruttori per le capanne costruite, gli sciamani per i lavoratori.\n\nLa partita finisce subito quando non ci sono più carte per riempire i 4 posti, oppure alla fine del round in cui una pila di capanne si esaurisce. Ogni risorsa rimasta vale 1 punto. In parità vince chi ha di più fra cibo a round, attrezzi e lavoratori."],
 	["Alla Meta con Stile", "Espansione per 2-5 giocatori; tutto il resto resta come nel gioco base.\n\nMonili: denti e anelli (un anello vale 3 denti; qui si contano solo i denti). Non sono risorse né cibo e a fine partita non valgono punti. Ogni tribù comincia con 1 dente.\n\nCaccia: per ogni 2 del tiro prendi 1 cibo oppure 1 dente, come preferisci.\n\nCommerciante (2 lavoratori): 2 denti e due caselle avanti sulla lastra degli scambi.\n\nQuinta carta: si paga con 3 denti; con altri 3 denti peschi anche una carta coperta, che conta solo a fine partita.\n\nScambi, una volta per round mentre paghi una carta o una capanna: caselle 1-3 cedi 2 cose per 1, caselle 4-8 una per una, caselle 9-10 una per 2 (denti e risorse valgono uguale).\n\nIn 4 si possono occupare solo 3 fra Attrezzi, Campo, Capanna e Commerciante; in 2 e 3 solo 2. Le pile di capanne sono tante quanti i giocatori e la partita finisce anche quando non ci sono carte per i 5 posti."],
 	["Nuove carte e capanne", "Carte verdi: la nona cultura è la Gioielleria (9 culture = 81 punti). Carte sabbia: i Commercianti moltiplicano la casella raggiunta sulla lastra degli scambi.\n\nNuovi premi: dadi dell'espansione (1 = 2 cibo, 2 = 2 denti, 3 = una risorsa a scelta, 4 = una carta coperta, 5 = +1 sulla lastra, 6 = un lavoratore), +1 sulla lastra con 2 denti, oro e pietra, 5 cibo, una risorsa a scelta.\n\nCapanne nuove: 4 punti per dente (da 1 a 4 denti); capanna con carta coperta; capanna della festa con un dado a testa; botteghe del legno (1 legno ogni 2) e dell'oro (1 oro ogni 5), dove dal round dopo puoi mandare fino a 3 tuoi lavoratori.\n\nTessere Spielbox (opzione a parte): Segheria, Fornace e Fabbrica di pietre danno 1 risorsa all'inizio della seconda fase di ogni round; Asilo un lavoratore, Laboratorio un attrezzo, Serra +1 al campo."],
+	["Ordine di turno", "Ogni round ha un primo giocatore, il capo tribù. Nella barra in alto, accanto a «Turno», le tribù sono in fila nell'ordine del round: la prima, segnata con 1°, è il capo; quella con il bordo chiaro è quella che sta giocando adesso.\n\nFase 1: a partire dal capo, ognuno a turno mette i lavoratori in un solo luogo, poi passa al successivo; si fanno più giri finché tutti hanno piazzato tutti i lavoratori. Chi ha finito salta il turno.\n\nFase 2: sempre a partire dal capo, ognuno usa tutti i suoi luoghi, nell'ordine che preferisce, prima di passare al successivo.\n\nFase 3: tutti sfamano la tribù.\n\nAl round dopo il capo passa alla tribù successiva nella fila. Per questo conviene guardare chi sarà primo: chi comincia sceglie per primo fra Campo, Attrezzi, Capanna e le carte."],
 	["Come si gioca qui", "Tocca un luogo evidenziato dall'anello giallo per mandarci i lavoratori; se servono, scegli quanti. Nella fase 2 tocca i tuoi luoghi (o i pulsanti in basso) per farli lavorare.\n\nTavolo 3D: trascina per spostarti, rotella o pizzico con due dita per lo zoom, tasto destro o rotazione con due dita per girare. Il pulsante 2D mostra il tabellone piatto dall'alto.\n\nTocca il riquadro di una tribù a sinistra per vedere le sue carte, le capanne e i punti previsti.\n\nCon la TV: apri la stanza, i giocatori inquadrano il codice QR e decidono dal telefono; chi ha un computer o un iPad può entrare con il gioco completo."],
 ]
 
@@ -791,7 +792,7 @@ func _anima(eventi: Array) -> void:
 		match str(e["e"]):
 			"round":
 				tavolo.aggiorna(m.S, true)
-				avviso("Round %d" % int(e["n"]), 1.4)
+				avviso("Round %d: comincia %s" % [int(e["n"]), m.S["G"][int(m.S["primo"])]["nome"]], 1.4)
 				await attendi(0.9)
 			"fase":
 				avviso(FASI[str(e["f"])], 1.4)
@@ -890,9 +891,8 @@ func _ridisegna() -> void:
 
 func _barra_su() -> void:
 	UI.svuota(box_su)
-	var largo := get_viewport_rect().size.x >= 1500
-	if largo:
-		box_su.add_child(UI.testo(" Stone Age", 34, UI.OCRA, true))
+	# con l'ordine di turno la barra è piena: niente titolo e nomi delle fasi brevi
+	var largo := get_viewport_rect().size.x >= 2100
 	var r := UI.testo("Round %d" % int(m.S["round"]), 30, UI.CREMA, true)
 	r.custom_minimum_size.x = 130
 	r.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -905,13 +905,36 @@ func _barra_su() -> void:
 		t.add_theme_font_override("font", UI.font_grassetto)
 		p.add_child(t)
 		box_su.add_child(p)
+	# ordine di turno del round: chi è il primo (con il segnalino del capo) e chi sta giocando adesso
+	var ordine := UI.riga(3)
+	ordine.add_child(UI.testo("Turno:", 22, UI.CREMA, true))
+	var n_g := int(m.S["n"])
+	var ora := int(m.S["attesa"].get("g", -1)) if m.S["attesa"] != null else -1
+	for k in n_g:
+		var gi := (int(m.S["primo"]) + k) % n_g
+		var col: Color = Dati.COLORI[int(m.S["G"][gi]["col"])]
+		var tocca: bool = gi == ora and m.S["fase"] != "fine"
+		var pc := PanelContainer.new()
+		pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sb := UI.riquadro(col.lightened(0.1) if tocca else col.darkened(0.25), Color(1.0, 0.92, 0.5) if tocca else col.darkened(0.6), 4 if tocca else 2, 8, 0)
+		sb.content_margin_left = 10
+		sb.content_margin_right = 10
+		sb.content_margin_top = 3
+		sb.content_margin_bottom = 3
+		pc.add_theme_stylebox_override("panel", sb)
+		var nome: String = str(m.S["G"][gi]["nome"])
+		var etichetta := ("1° " if k == 0 else "") + (nome.substr(0, 8) if n_g <= 4 else nome.substr(0, 5))
+		var t := UI.testo(etichetta, 22, Color(1, 1, 1) if col.get_luminance() < 0.55 else UI.SCURO, true)
+		pc.add_child(t)
+		ordine.add_child(pc)
+	box_su.add_child(ordine)
 	var carte := UI.riga(6)
 	var ic := UI.Icona.new()
 	ic.tipo = "carta"
 	ic.custom_minimum_size = Vector2(36, 36)
 	carte.add_child(ic)
 	carte.add_child(UI.testo(str(m.S["mazzo"].size()), 40, UI.OCRA, true))
-	carte.add_child(UI.testo("carte\nrimaste" if not largo else "carte rimaste", 20 if not largo else 24, UI.CREMA, true))
+	carte.add_child(UI.testo("carte rimaste", 24, UI.CREMA, true))
 	box_su.add_child(carte)
 	var vuoto := Control.new()
 	vuoto.size_flags_horizontal = Control.SIZE_EXPAND_FILL
