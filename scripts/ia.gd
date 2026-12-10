@@ -15,6 +15,9 @@ static var PROVA_CARTE := 0.0
 ## nelle prove su 600 partite peggioravano il gioco; restano per i test.
 static var SPENTI: String = OS.get_environment("SPENTI") if OS.get_environment("SPENTI") != "" else "domani,primo"
 static var PROVA_ATTREZZI := 0.0
+## Peso in più del campo: provato su 270 partite (+0,6 vince 159 a 111). Si cambia nei test con K_CAMPO.
+static var K_CAMPO: float = float(OS.get_environment("K_CAMPO")) if OS.get_environment("K_CAMPO") != "" else 0.6
+static var K_CAPANNA: float = float(OS.get_environment("K_CAPANNA")) if OS.get_environment("K_CAPANNA") != "" else 0.0
 
 static func scegli(m: Motore, rng: RandomNumberGenerator) -> Dictionary:
 	var a: Dictionary = m.S["attesa"]
@@ -306,7 +309,7 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 			continue
 		var v := -99.0
 		if l == "campo":
-			v = (1.7 * avanti if int(g["campo"]) < 8 else 1.0) + (int(molt["contadino"]) if int(g["campo"]) < 10 else 0) + float(rit["campo"]) * 1.6
+			v = ((1.7 + K_CAMPO) * avanti if int(g["campo"]) < 8 else 1.0) + (int(molt["contadino"]) if int(g["campo"]) < 10 else 0) + float(rit["campo"]) * 1.6
 			# con più bocche da sfamare il campo rende di più
 			if int(g["lav"]) - int(g["campo"]) >= 5:
 				v += 2.0
@@ -319,6 +322,8 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 			# una tribù rimasta piccola non cresce più: il cibo che manca si recupera con la caccia e il campo
 			if int(g["lav"]) < 10:
 				v += float(rit["lav"]) * (2.2 if regge else 1.4)
+			if int(g["lav"]) < 10:
+				v += K_CAPANNA
 			if lib < 2:
 				v = -99.0
 		elif l == "carta4":
