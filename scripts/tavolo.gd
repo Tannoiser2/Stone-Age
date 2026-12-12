@@ -47,7 +47,7 @@ var colori: Array = []
 var modello_base: PackedScene
 var modello_donna: PackedScene
 var mat_mini := {}
-var tocchi := {}
+var tocco := ToccoMappa.new()
 var trascinato := 0.0
 var premuto := false
 var tasto_gira := false
@@ -487,38 +487,19 @@ func vista_iniziale() -> void:
 func ingresso(e: InputEvent) -> void:
 	if fermo_camera:
 		return
-	if e is InputEventScreenTouch:
-		if e.pressed:
-			tocchi[e.index] = e.position
-			if tocchi.size() == 1:
-				trascinato = 0.0
-		else:
-			if tocchi.size() == 1 and tocchi.has(e.index) and trascinato < 14.0:
-				_tocco(e.position)
-			tocchi.erase(e.index)
-		return
-	if e is InputEventScreenDrag:
-		if not tocchi.has(e.index):
-			return
-		if tocchi.size() == 1:
-			trascinato += e.relative.length()
-			_sposta(e.relative)
-		elif tocchi.size() >= 2:
-			var k: Array = tocchi.keys()
-			var altro: Vector2 = tocchi[k[1]] if k[0] == e.index else tocchi[k[0]]
-			var prima: Vector2 = tocchi[e.index]
-			var dopo: Vector2 = e.position
-			var d0 := (prima - altro).length()
-			var d1 := (dopo - altro).length()
-			if d0 > 10 and d1 > 10:
-				_zoom(d0 / d1)
-				_gira(-(dopo - altro).angle_to(prima - altro) * -1.0, 0.0)
-			# due dita che scorrono insieme in verticale: inclinazione
-			var media: Vector2 = e.relative * 0.5
-			if absf(d1 - d0) < 3.0:
-				_gira(0.0, media.y * 0.004)
-			trascinato += 100.0
-		tocchi[e.index] = e.position
+	# tocco: un dito sposta, due dita pizzicano, ruotano nello stesso verso delle dita e (in 3D), salendo o
+	# scendendo insieme, inclinano la vista; un tocco breve sceglie. Dopo un gesto a due dita il dito rimasto
+	# non sposta il tavolo finché non si alzano tutte le dita.
+	if (e is InputEventScreenDrag or (e is InputEventScreenTouch and not e.pressed)) and not tocco.tocchi.has(e.index):
+		return      # dito appoggiato sui pannelli: non è per il tavolo
+	var g := tocco.evento(e)
+	if not g.is_empty():
+		if g["clic"]:
+			_tocco(g["centro"])
+		if e is InputEventScreenDrag:
+			_zoom(1.0 / g["zoom"])
+			_gira(g["ruota"], 0.0 if due_d else g["inclina"] * 0.004)   # dita che salgono: vista più radente
+			_sposta(g["sposta"])
 		_metti_camera()
 		return
 	if e is InputEventMouse and e.device == InputEvent.DEVICE_ID_EMULATION:
@@ -562,6 +543,9 @@ func _gira(dimb: float, dincl: float) -> void:
 
 func _sposta(rel: Vector2) -> void:
 	var k := dist * 0.0011 * (1080.0 / maxf(300.0, get_viewport().get_visible_rect().size.y))
+	if due_d:
+		# vista dall'alto: un pixel vale esattamente cam.size / altezza, così la mappa resta sotto il dito
+		k = dist * 0.82 / maxf(1.0, get_viewport().get_visible_rect().size.y)
 	var dx := Vector3(cos(imb), 0, -sin(imb))
 	var dz := Vector3(sin(imb), 0, cos(imb))
 	bersaglio -= dx * rel.x * k + dz * rel.y * k * (1.0 if due_d else 1.0 / maxf(0.45, sin(incl)))
