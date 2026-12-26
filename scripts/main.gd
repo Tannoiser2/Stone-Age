@@ -53,6 +53,9 @@ var scambio_dai := ""                  # scambio in corso: cosa si cede (vuoto =
 var scelta_scambio := false
 var scelta_jolly1 := false
 var rng := RandomNumberGenerator.new()
+## Le mosse che si possono annullare: lo stato prima di ogni scelta fatta da un umano a questo schermo.
+## Lo stato contiene anche il generatore dei dadi, quindi rifacendo la stessa mossa esce lo stesso tiro.
+var annullabili: Array = []
 
 func _ready() -> void:
 	UI.prepara()
@@ -273,6 +276,7 @@ func _centra(n: Control) -> Control:
 
 func _menu() -> void:
 	m = null
+	annullabili.clear()
 	partita_id += 1
 	modo = "locale"
 	var v := _pagina_menu("Stone Age", 760)
@@ -515,6 +519,7 @@ func _azione_remota(e: Dictionary) -> void:
 		return
 	var a = Motore._interi(p.get("a", {}))
 	if a is Dictionary and m.fai(a):
+		annullabili.clear()      # un altro giocatore ha scelto dal telefono: le mosse di prima non si toccano più
 		_dopo_mossa()
 
 func _stato_remoto(j: String) -> void:
@@ -688,6 +693,7 @@ func _riprendi() -> void:
 
 func _entra_in_gioco() -> void:
 	partita_id += 1
+	annullabili.clear()
 	occupato = false
 	luogo_scelto = ""
 	UI.svuota(strato_menu)
@@ -742,8 +748,42 @@ func _fai(a: Dictionary) -> void:
 				occupato = false
 				_ridisegna()
 		return
+	var prima := m.salva()
+	var chi := int(m.S["attesa"]["g"])
 	if m.fai(a):
+		# chi annulla torna solo alle proprie mosse: se ha scelto un altro giocatore umano, quelle di prima restano
+		if not annullabili.is_empty() and int(annullabili.back()["g"]) != chi:
+			annullabili.clear()
+		annullabili.append({"S": prima, "g": chi})
+		if annullabili.size() > 60:
+			annullabili.pop_front()
 		_dopo_mossa()
+
+## Torna a prima dell'ultima scelta fatta a questo schermo (anche se nel frattempo hanno giocato le IA).
+func _annulla_mossa() -> void:
+	if annullabili.is_empty() or m == null or modo == "ospite":
+		return
+	var e: Dictionary = annullabili.pop_back()
+	partita_id += 1          # ferma le animazioni e le mosse delle IA ancora in corso
+	occupato = false
+	remota_in_coda = null
+	luogo_scelto = ""
+	scelta_jolly = false
+	scelta_jolly1 = false
+	scelta_scambio = false
+	scambio_dai = ""
+	m.carica(str(e["S"]))
+	contatore += 1
+	tiro.visible = false
+	tavolo.prepara(m.S)
+	tavolo.aggiorna(m.S, false)
+	_salva()
+	_pubblica([])
+	avviso("Mossa annullata", 1.2)
+	_ridisegna()
+
+func _puo_annullare() -> bool:
+	return not annullabili.is_empty() and m != null and modo != "ospite" and m.S["attesa"] != null and m.S["attesa"]["tipo"] != "fine"
 
 func _dopo_mossa() -> void:
 	var id := partita_id
@@ -1125,6 +1165,8 @@ func _scelte() -> void:
 		lab_messaggio.text = "Partita finita"
 		box_azioni.add_child(UI.bottone("Punteggi", _fine, 220, 24))
 		return
+	if _puo_annullare():
+		box_azioni.add_child(UI.bottone("Annulla mossa", _annulla_mossa, 200, 21, UI.CREMA.darkened(0.15)))
 	var gi := int(att["g"])
 	var g: Dictionary = m.S["G"][gi]
 	lab_messaggio.text = _titolo(att)
