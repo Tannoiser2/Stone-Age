@@ -13,8 +13,9 @@ const FACCE_DADO := ["l", "a", "p", "o", "attrezzo", "campo"]
 # ------------------------------------------------------------------ preparazione
 func nuova(cfg: Dictionary) -> void:
 	var gg: Array = cfg["giocatori"]
-	rng.seed = int(cfg.get("seme", randi()))
-	S = {"n": gg.size(), "G": [], "occ": {}, "round": 1, "fase": "piazza", "attesa": null, "log": [],
+	var seme := int(cfg.get("seme", randi()))
+	rng.seed = seme
+	S = {"seme": seme, "n": gg.size(), "G": [], "occ": {}, "round": 1, "fase": "piazza", "attesa": null, "log": [],
 		"fame": int(cfg.get("fame", 10)), "automa_pv": int(cfg.get("automa_pv", 15)), "coda": null, "ultimo": false, "cibo_i": 0,
 		"esp": bool(cfg.get("esp", false)), "sb": bool(cfg.get("sb", false))}
 	for i in gg.size():
