@@ -21,6 +21,8 @@ static var K_CAMPO: float = float(OS.get_environment("K_CAMPO")) if OS.get_envir
 ## Quanto costa ogni cacciatore oltre il cibo che serve, e quanto vale in più il campo per ogni cibo che manca a ogni round.
 static var K_OLTRE: float = float(OS.get_environment("K_OLTRE")) if OS.get_environment("K_OLTRE") != "" else 1.5
 static var K_FAME: float = float(OS.get_environment("K_FAME")) if OS.get_environment("K_FAME") != "" else 0.0
+## Quanto vale in più un nuovo lavoratore per ogni bocca che il campo e le scorte sfamano già senza cacciare.
+static var K_AVANZO: float = float(OS.get_environment("K_AVANZO")) if OS.get_environment("K_AVANZO") != "" else 4.0
 static var K_CAPANNA: float = float(OS.get_environment("K_CAPANNA")) if OS.get_environment("K_CAPANNA") != "" else 0.0
 
 static func scegli(m: Motore, rng: RandomNumberGenerator) -> Dictionary:
@@ -334,6 +336,10 @@ static func _piazza(m: Motore, gi: int, az: Array, rng: RandomNumberGenerator) -
 				v += float(rit["lav"]) * (2.2 if regge else 1.4)
 			if int(g["lav"]) < 10:
 				v += K_CAPANNA
+				# il campo e le scorte sfamano più lavoratori di quelli che ci sono: un lavoratore in più non costa cibo
+				var avanzo: float = int(g["campo"]) + float(int(g["cibo"])) / maxf(avanti, 1.0) - int(g["lav"])
+				if avanzo >= 1.0 and avanti >= 2.0:
+					v += K_AVANZO * minf(avanzo, 3.0)
 			if lib < 2:
 				v = -99.0
 		elif l == "carta4":

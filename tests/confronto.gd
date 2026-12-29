@@ -12,9 +12,13 @@ func _init() -> void:
 	var capanne := [0.0, 0.0]
 	var rinunce := [0, 0]
 	var carte := [0.0, 0.0]
+	var lav := [0.0, 0.0]
+	var cibo := [0.0, 0.0]
 	for p in quante:
 		var m := Motore.new()
-		m.nuova({"giocatori": [{"nome": "A"}, {"nome": "B"}, {"nome": "C"}, {"nome": "D"}], "seme": int(OS.get_environment("SEME") if OS.get_environment("SEME") != "" else "5000") + p})
+		var ng := int(OS.get_environment("NG")) if OS.get_environment("NG") != "" else 4
+		var nomi := [{"nome": "A"}, {"nome": "B"}, {"nome": "C"}, {"nome": "D"}, {"nome": "E"}].slice(0, ng)
+		m.nuova({"giocatori": nomi, "seme": int(OS.get_environment("SEME") if OS.get_environment("SEME") != "" else "5000") + p})
 		for g in m.S["G"]:
 			g["tipo"] = "ia"
 		var k := 0
@@ -36,9 +40,12 @@ func _init() -> void:
 			var chi := 0 if (int(c["g"]) + p) % 2 == 0 else 1
 			somma[chi] += c["totale"]
 			capanne[chi] += m.S["G"][int(c["g"])]["edifici"].size()
+			lav[chi] += int(m.S["G"][int(c["g"])]["lav"])
+			cibo[chi] += int(m.S["G"][int(c["g"])]["cibo"])
 			carte[chi] += c["verdi"] + c["sciamani"] + c["attrezzi"] + c["contadini"] + c["costruttori"]
 		vinte[0 if (int(cl[0]["g"]) + p) % 2 == 0 else 1] += 1
-	var n := quante * 2.0
+	var n := quante * (int(OS.get_environment("NG")) if OS.get_environment("NG") != "" else 4) / 2.0
 	print("NUOVA: media %.1f punti, vittorie %d, capanne a testa %.1f, capanne prenotate e non prese %d, punti dalle carte %.1f" % [somma[0] / n, vinte[0], capanne[0] / n, rinunce[0], carte[0] / n])
 	print("VECCHIA: media %.1f punti, vittorie %d, capanne a testa %.1f, capanne prenotate e non prese %d, punti dalle carte %.1f" % [somma[1] / n, vinte[1], capanne[1] / n, rinunce[1], carte[1] / n])
+	print("lavoratori a fine partita: nuova %.1f, vecchia %.1f; cibo avanzato: nuova %.1f, vecchia %.1f" % [lav[0] / n, lav[1] / n, cibo[0] / n, cibo[1] / n])
 	quit()
